@@ -16,6 +16,7 @@
   :depends-on (#:alexandria
                #:trivia
                #:glfw
+               #:cl-opengl
                #:bordeaux-threads
                #:trivial-main-thread
                ;; #:lparallel
