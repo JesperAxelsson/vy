@@ -17,6 +17,7 @@
                #:trivia
                #:glfw
                #:cl-opengl
+               #:cl-cairo2
                #:bordeaux-threads
                #:trivial-main-thread
                ;; #:lparallel
