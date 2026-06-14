@@ -1,60 +1,5 @@
 (in-package :vy.core)
 
-;; === Vars ===
-
-(defvar *app-running* nil)
-
-;; === Window Class ===
-
-(defclass vy-window (glfw:window)
-  ((ui-needs-redraw :initform t :accessor ui-needs-redraw)))
-
-;; === GLFW Events ===
-
-(defmethod glfw:mouse-entered ((window vy-window) entered)
-  (setf (ui-needs-redraw window) t))
-
-
-(defmethod glfw:mouse-moved ((window vy-window) xpos ypos)
-  (setf (ui-needs-redraw window) t))
-
-(defmethod glfw:mouse-button-changed ((window vy-window) button action modifiers)
-  (setf (ui-needs-redraw window) t))
-
-(defmethod glfw:key-changed ((window vy-window) key scancode action modifiers)
-  (setf (ui-needs-redraw window) t))
-
-(defmethod glfw:window-resized ((window vy-window) width height)
-  (log:info "Window resize: ~Ax~A" width height)
-  (setf (ui-needs-redraw window) t)
-  )
-
-
-;; === Renderer ===
-
-(defclass renderer ()
-  ((clear-color :initform '(0.39 0.58 0.93 1.0) :accessor renderer-clear-color))
-
-  )
-
-(defgeneric render (renderer window scale-x scale-y)
-  (:documentation "Render one frame"))
-
-(defgeneric resize (renderer new-width new-height)
-  (:documentation "Resize renderer size"))
-
-(defgeneric cleanup (renderer)
-  (:documentation "Clean up class resources"))
-
-(defgeneric clear-canvas (renderer color)
-  (:documentation "Clear canvas with color"))
-
-(defgeneric draw-rect (renderer x y width height color)
-  (:documentation "Draw a rectangle with size"))
-
-(defgeneric draw-text (renderer x y text font-size color)
-  (:documentation "Draw text at position"))
-
 ;; --- Cairo Renderer ---
 
 (defmacro with-cairo-state (&body body)
@@ -185,91 +130,10 @@
     (cairo:rectangle x y width height)
     (cairo:fill-path))
 
-  (log:info "Draw rect ~A sized ~Ax~A at (~A, ~A)~&" (cr-context renderer) width height x y))
+  ;; (log:info "Draw rect ~A sized ~Ax~A at (~A, ~A)~&" (cr-context renderer) width height x y)
+  )
 
 (defmethod draw-text ((renderer cairo-renderer) x y text font-size color)
   (log:info "Draw text ~A text: ~A at (~A, ~A)~&" (cr-context renderer) text x y))
 
 
-
-;; === Main loop ===
-
-(defun render-frame (window renderer)
-  (let ((log-w (glfw:width window))
-        (log-h (glfw:height window)))
-
-    (match (glfw:framebuffer-size window)
-      ((list fb-w fb-h)
-       (let ((scale-x (float (/ fb-w log-w)))
-             (scale-y (float (/ fb-h log-h))))
-                       
-         (log:info "Val: ~Ax~A ~A" scale-x scale-y (glfw:content-scale window))
-
-         ;; Handle resize
-         (resize renderer fb-w fb-h)
-         (gl:viewport 0 0 fb-w fb-h)
-                       
-         (gl:clear :color-buffer)
-
-         (handler-case
-             (render renderer window scale-x scale-y)
-           (error (e)
-             (log:error "Render got error: ~A" e)))
-                     
-         (glfw:swap-buffers window)
-         (setf (ui-needs-redraw window) nil)))
-      (_ (log:error "Framebuffer size returned an unexpected format!")))))
-
-(defun run-window-loop ()
-  "Run the window loop, must run on the main thread for mac os."
-  
-  (log:info "Starting app")
-
-  (glfw:init)
-
-  (log:info "Init done")
-
-  (let ((window (make-instance 'vy-window :width 800 :height 600 :title "Vy app"))
-        (renderer (make-instance 'cairo-renderer :width 800 :height 600)))
-
-    (log:info "Renderer and window setup")
-    (unwind-protect-case ()
-        (progn 
-          ;; Setup
-          (setf *app-running* t)
-          (gl:clear-color 0.39 0.58 0.93 1.0)
-          (setf (glfw:swap-interval window) 1)
-
-          ;; Event loop
-          (loop until (glfw:should-close-p window)
-                do
-                ;; Only rerender when needed
-                   (when (ui-needs-redraw window)
-                     (render-frame window renderer))
-          
-                   ;; Wait for events
-                   (glfw:poll-events :timeout t)))
-
-      (:normal
-       (log:info "Window is exiting gracefully"))
-      
-      (:abort
-       (log:error "Vy Window crash detected!"))
-      
-      (:always
-       ;; Cleanup
-       (when renderer
-         (cleanup renderer))
-       (glfw:destroy window)
-       (glfw:shutdown)
-       (setf *app-running* nil)))))
-
-
-(defun start-app ()
-  "Starts the app"
-  (if *app-running* 
-      (log:error "The application is already running")
-      (progn 
-        (format t "~&Asking the main thread to spawn the window...~%")
-        (trivial-main-thread:with-body-in-main-thread (:blocking nil)
-          (run-window-loop)))))

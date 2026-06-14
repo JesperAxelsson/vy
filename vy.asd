@@ -11,7 +11,7 @@
 (defsystem #:vy/core
   :version "0.0.1"
   :author "Jesper Axelsson"
-  :license "Core data layer and business logic"
+  :license ""
   :serial t
   :depends-on (#:alexandria
                #:trivia
@@ -22,17 +22,28 @@
                #:trivial-main-thread
                ;; #:lparallel
                #:log4cl)
-  :components ((:module "core"
+  :components ((:module "src"
                 :serial t
-                :components
-                ((:file "package")
-                 (:file "main")))
-               )
-  :description "")
+                :components ((:file "package")
+                             (:module "core"
+                              :serial t
+                              :components ((:file "renderer")
+                                           (:file "window")
+                                           (:file "main")
+                                           ))
+                             (:module "renderers" 
+                              :serial t
+                              :components ((:module "cairo"
+                                            :serial t
+                                            :components ((:file "cairo"))
+                                            
+                                            ))
+                              ))))
+  :description "Core data layer and business logic")
 
 
 (defsystem #:vy/tests
-  :author ""
+  :author "Jesper Axelsson"
   :license ""
   :depends-on ("vy/core"
                "fiveam")
