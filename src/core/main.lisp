@@ -11,25 +11,28 @@
         (log-h (glfw:height window)))
 
     (match (glfw:framebuffer-size window)
-      ((list fb-w fb-h)
-       (let ((scale-x (float (/ fb-w log-w)))
-             (scale-y (float (/ fb-h log-h))))
+      ((list phys-w phys-h)
                        
-         (log:info "Val: ~Ax~A ~A" scale-x scale-y (glfw:content-scale window))
+       (log:info "Val: ~Ax~A ~Ax~A ~A" log-w log-h phys-w phys-h (glfw:content-scale window))
 
-         ;; Handle resize
-         (resize renderer fb-w fb-h)
-         (gl:viewport 0 0 fb-w fb-h)
-                       
-         (gl:clear :color-buffer)
+       ;; Handle resize
+       (when (or (/= log-w (renderer-logical-width renderer))
+                 (/= log-h (renderer-logical-height renderer))
+                 (/= phys-h (renderer-physical-height renderer))
+                 (/= phys-h (renderer-physical-height renderer)))
 
-         (handler-case
-             (render renderer window scale-x scale-y)
-           (error (e)
-             (log:error "Render got error: ~A" e)))
+         (resize renderer log-w log-h phys-w phys-h)
+         (gl:viewport 0 0 phys-w phys-h))
+       
+       (gl:clear :color-buffer)
+
+       (handler-case
+           (render renderer window)
+         (error (e)
+           (log:error "Render got error: ~A" e)))
                      
-         (glfw:swap-buffers window)
-         (setf (ui-needs-redraw window) nil)))
+       (glfw:swap-buffers window)
+       (setf (ui-needs-redraw window) nil))
       (_ (log:error "Framebuffer size returned an unexpected format!")))))
 
 (defun run-window-loop ()

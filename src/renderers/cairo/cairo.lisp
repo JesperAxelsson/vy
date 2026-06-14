@@ -16,45 +16,36 @@
    (context :initform nil     :accessor cr-context)
    (surface :initform nil     :accessor cr-surface)
    (texture :initform nil     :accessor cr-texture)
-   (width   :initform 800     :accessor cr-width)
-   (height  :initform 600     :accessor cr-height)
-
    ))
 
 (defmethod initialize-instance :after ((renderer cairo-renderer) &key width height)
   (log:info "Init renderer ~A ~Ax~A" (cr-name renderer) width height)
-  (setf (cr-width renderer)   width)
-  (setf (cr-height renderer)  height)
   (setf (cr-surface renderer) (cairo:create-image-surface :argb32 width height))
   (setf (cr-context renderer) (cairo:create-context (cr-surface renderer)))
   )
 
-(defmethod resize ((renderer cairo-renderer) new-width new-height)
-  (when (or (/= new-width  (cr-width renderer))
-            (/= new-height (cr-height renderer)))
-    (log:info "Resizing Cairo Surface to ~Ax~A" new-width new-height)
+(defmethod resize :after ((renderer cairo-renderer) log-w log-h phys-w phys-h)
+  (log:info "Resizing Cairo Surface to ~Ax~A" phys-w phys-h)
     
-    (when (cr-context renderer) (cairo:destroy (cr-context renderer)))
-    (when (cr-surface renderer) (cairo:destroy (cr-surface renderer)))
+  (when (cr-context renderer) (cairo:destroy (cr-context renderer)))
+  (when (cr-surface renderer) (cairo:destroy (cr-surface renderer)))
 
-    (setf (cr-width  renderer) new-width)
-    (setf (cr-height renderer) new-height)
-
-    (setf (cr-surface renderer) (cairo:create-image-surface :argb32 new-width new-height))
-    (setf (cr-context renderer) (cairo:create-context (cr-surface renderer)))
-    ))
+  (setf (cr-surface renderer) (cairo:create-image-surface :argb32 phys-w phys-h))
+  (setf (cr-context renderer) (cairo:create-context (cr-surface renderer)))
+  )
 
 (defmethod cleanup (renderer)
   (when (cr-context renderer) (cairo:destroy (cr-context renderer)))
   (when (cr-surface renderer) (cairo:destroy (cr-surface renderer))))
 
 
-(defmethod render ((renderer cairo-renderer) window scale-x scale-y)
-  (let ((w (cr-width renderer))
-        (h (cr-height renderer))
+(defmethod render ((renderer cairo-renderer) window)
+  (let ((w (renderer-physical-width renderer))
+        (h (renderer-physical-height renderer))
         (cairo:*context* (cr-context renderer)))
 
-    (log:info "Start cairo render! ~Ax~A" w h)
+    (log:info "Start cairo render! ~Ax~A Scale ~Ax~A" w h
+              (renderer-scale-x renderer)(renderer-scale-y renderer))
 
     ;; === Cairo Drawing === 
     
@@ -64,7 +55,7 @@
       (cairo:paint))
     
     (with-cairo-state
-      (cairo:scale scale-x scale-y)
+      ;; (cairo:scale scale-x scale-y)
       (cairo:set-source-rgba 1.0 1.0 1.0 1.0)
       (cairo:rectangle 50 100 200 150)
       (cairo:fill-path)
@@ -77,11 +68,17 @@
   
     ;; UI
     ;; (clear-canvas renderer '(0.39 0.58 0.93 1.0))
-    (draw-rect renderer 40 240 200 200 '(1.0 1.0 1.0 1.0))
-    (draw-rect renderer (- w 102) (- h 102) 100 100 '(1.0 1.0 1.0 1.0))
-    (draw-rect renderer (- w 102) 2 100 100 '(1.0 1.0 1.0 1.0))
-    (draw-rect renderer 2 (- h 102) 100 100 '(1.0 1.0 1.0 1.0))
-    (draw-rect renderer 2 2 100 100 '(1.0 1.0 1.0 1.0))
+    
+    (with-cairo-state
+      (cairo:scale (renderer-scale-x renderer) 
+                   (renderer-scale-y renderer))
+
+      (draw-rect renderer 10 240 2000 200 '(1.0 0.3 1.0 1.0))
+      (draw-rect renderer (- w 102) (- h 102) 100 100 '(1.0 1.0 1.0 1.0))
+      (draw-rect renderer (- w 102) 2 100 100 '(1.0 1.0 1.0 1.0))
+      (draw-rect renderer 2 (- h 102) 100 100 '(1.0 1.0 1.0 1.0))
+      (draw-rect renderer 2 2 100 100 '(1.0 1.0 1.0 1.0))
+      )
 
     ;; Flush
     (cairo:surface-flush (cr-surface renderer))
