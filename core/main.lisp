@@ -105,7 +105,6 @@
 
 
 (defmethod render ((renderer cairo-renderer) window scale-x scale-y)
-
   (let ((w (cr-width renderer))
         (h (cr-height renderer))
         (cairo:*context* (cr-context renderer)))
@@ -138,10 +137,6 @@
     (draw-rect renderer (- w 102) 2 100 100 '(1.0 1.0 1.0 1.0))
     (draw-rect renderer 2 (- h 102) 100 100 '(1.0 1.0 1.0 1.0))
     (draw-rect renderer 2 2 100 100 '(1.0 1.0 1.0 1.0))
-
-
-
-
 
     ;; Flush
     (cairo:surface-flush (cr-surface renderer))
@@ -199,6 +194,32 @@
 
 ;; === Main loop ===
 
+(defun render-frame (window renderer)
+  (let ((log-w (glfw:width window))
+        (log-h (glfw:height window)))
+
+    (match (glfw:framebuffer-size window)
+      ((list fb-w fb-h)
+       (let ((scale-x (float (/ fb-w log-w)))
+             (scale-y (float (/ fb-h log-h))))
+                       
+         (log:info "Val: ~Ax~A ~A" scale-x scale-y (glfw:content-scale window))
+
+         ;; Handle resize
+         (resize renderer fb-w fb-h)
+         (gl:viewport 0 0 fb-w fb-h)
+                       
+         (gl:clear :color-buffer)
+
+         (handler-case
+             (render renderer window scale-x scale-y)
+           (error (e)
+             (log:error "Render got error: ~A" e)))
+                     
+         (glfw:swap-buffers window)
+         (setf (ui-needs-redraw window) nil)))
+      (_ (log:error "Framebuffer size returned an unexpected format!")))))
+
 (defun run-window-loop ()
   "Run the window loop, must run on the main thread for mac os."
   
@@ -224,34 +245,10 @@
                 do
                 ;; Only rerender when needed
                    (when (ui-needs-redraw window)
-                     (let ((log-w (glfw:width window))
-                           (log-h (glfw:height window)))
-
-                       (match (glfw:framebuffer-size window)
-                         ((list fb-w fb-h)
-                          (let ((scale-x (float (/ fb-w log-w)))
-                                (scale-y (float (/ fb-h log-h))))
-                       
-                            (log:info "Val: ~Ax~A ~A" scale-x scale-y (glfw:content-scale window))
-
-                            ;; Handle resize
-                            (resize renderer fb-w fb-h)
-                            (gl:viewport 0 0 fb-w fb-h)
-                       
-                            (gl:clear :color-buffer)
-
-                            (handler-case
-                                (render renderer window scale-x scale-y)
-                              (error (e)
-                                (log:error "Render got error: ~A" e)))
-                     
-                            (glfw:swap-buffers window)
-                            (setf (ui-needs-redraw window) nil)))
-                         (_ (log:error "Framebuffer size returned an unexpected format!")))))
+                     (render-frame window renderer))
           
                    ;; Wait for events
-                   (glfw:poll-events :timeout t))
-          )
+                   (glfw:poll-events :timeout t)))
 
       (:normal
        (log:info "Window is exiting gracefully"))
