@@ -39,13 +39,13 @@
   (when (cr-surface renderer) (cairo:destroy (cr-surface renderer))))
 
 
-(defmethod render ((renderer cairo-renderer) window)
+(defmethod render ((renderer cairo-renderer))
   (let ((w (renderer-physical-width renderer))
         (h (renderer-physical-height renderer))
         (cairo:*context* (cr-context renderer)))
 
-    (log:info "Start cairo render! ~Ax~A Scale ~Ax~A" w h
-              (renderer-scale-x renderer)(renderer-scale-y renderer))
+    ;; (log:info "Start cairo render! ~Ax~A Scale ~Ax~A" w h
+              ;; (renderer-scale-x renderer)(renderer-scale-y renderer))
 
     ;; === Cairo Drawing === 
     
@@ -87,7 +87,7 @@
 
     (unless (cr-texture renderer)
       (setf (cr-texture renderer) (first (gl:gen-textures 1)))
-      (gl:bind-texture :texture-2d (cr-texture renderer))
+      (gl:bind-texture  :texture-2d (cr-texture renderer))
       (gl:tex-parameter :texture-2d :texture-min-filter :linear)
       (gl:tex-parameter :texture-2d :texture-mag-filter :linear))
     

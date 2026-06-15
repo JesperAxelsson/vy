@@ -13,7 +13,7 @@
    (scale-y         :initform 1.0                   :accessor renderer-scale-y)
    ))
 
-(defgeneric render (renderer window)
+(defgeneric render (renderer)
   (:documentation "Render one frame"))
 
 (defgeneric resize (renderer log-w log-h phys-w phys-h)

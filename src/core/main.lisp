@@ -6,6 +6,14 @@
 
 ;; === Main loop ===
 
+(defmacro with-stopwatch (name &body body)
+  (with-gensyms (start end)
+    `(let ((,start (get-internal-real-time)))
+       (multiple-value-prog1 (progn ,@body))
+       (let* ((,end (get-internal-real-time))
+              (ms (* 1000.0 (/ (float (- ,end ,start)) internal-time-units-per-second))))
+         (log:info "~A took ~,2F ms" ,name ms)))))
+
 (defun render-frame (window renderer)
   (let ((log-w (glfw:width window))
         (log-h (glfw:height window)))
@@ -13,7 +21,7 @@
     (match (glfw:framebuffer-size window)
       ((list phys-w phys-h)
                        
-       (log:info "Val: ~Ax~A ~Ax~A ~A" log-w log-h phys-w phys-h (glfw:content-scale window))
+       ;; (log:info "Val: ~Ax~A ~Ax~A ~A" log-w log-h phys-w phys-h (glfw:content-scale window))
 
        ;; Handle resize
        (when (or (/= log-w (renderer-logical-width renderer))
@@ -21,17 +29,21 @@
                  (/= phys-h (renderer-physical-height renderer))
                  (/= phys-h (renderer-physical-height renderer)))
 
-         (resize renderer log-w log-h phys-w phys-h)
+
+         (with-stopwatch "Window resize"
+           (resize renderer log-w log-h phys-w phys-h))
          (gl:viewport 0 0 phys-w phys-h))
        
        (gl:clear :color-buffer)
 
        (handler-case
-           (render renderer window)
+           (with-stopwatch "Draw"
+               (render renderer))
          (error (e)
            (log:error "Render got error: ~A" e)))
                      
-       (glfw:swap-buffers window)
+       (with-stopwatch "Swap"
+         (glfw:swap-buffers window))
        (setf (ui-needs-redraw window) nil))
       (_ (log:error "Framebuffer size returned an unexpected format!")))))
 
@@ -45,7 +57,9 @@
   (log:info "Init done")
 
   (let ((window (make-instance 'vy-window :width 800 :height 600 :title "Vy app"))
-        (renderer (make-instance 'cairo-renderer :width 800 :height 600)))
+        (renderer (make-instance 'cairo-renderer :width 800 :height 600))
+        (frame-start (get-internal-real-time))
+        (target-frame-time (float (/ 1.0 60.0))))
 
     (log:info "Renderer and window setup")
     (unwind-protect-case ()
@@ -55,15 +69,46 @@
           (gl:clear-color 0.39 0.58 0.93 1.0)
           (setf (glfw:swap-interval window) 1)
 
+          
           ;; Event loop
           (loop until (glfw:should-close-p window)
                 do
-                ;; Only rerender when needed
+                
+                   (setf frame-start (get-internal-real-time))
+
+                   ;; Only rerender when needed
                    (when (ui-needs-redraw window)
-                     (render-frame window renderer))
+                     
+                     (let ((render-start (get-internal-real-time)))
+                       
+                       (render-frame window renderer)
+
+
+                       (let* ((render-end (get-internal-real-time))
+                              (render-ms (* 1000.0 (/ (float (- render-end render-start)) 
+                                                      internal-time-units-per-second))))
+                         (log:info "PURE RENDER TIME: ~A ms" render-ms)))
+                     )
+                       
+                     
           
                    ;; Wait for events
-                   (glfw:poll-events :timeout t)))
+                   (glfw:poll-events :timeout t)
+
+                
+                   ;; Sleep a bit so we don't spin the cpu
+                   (let* ((frame-time (float (- (get-internal-real-time) frame-start)))
+                          (sleep-time (- target-frame-time
+                                         (/ frame-time
+                                            internal-time-units-per-second))))
+                     
+                     
+                     (log:info "Sleep ~A ~A ~A" sleep-time (/ frame-time internal-time-units-per-second) target-frame-time)
+
+                     (when (plusp sleep-time) 
+                       (sleep sleep-time)))
+                
+                ))
 
       (:normal
        (log:info "Window is exiting gracefully"))
