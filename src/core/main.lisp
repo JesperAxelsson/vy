@@ -12,10 +12,10 @@
   (with-gensyms (start end)
     `(if *stopwatch-enabled* 
          (let ((,start (get-internal-real-time)))
-           (multiple-value-prog1 (progn ,@body))
-           (let* ((,end (get-internal-real-time))
-                  (ms (* 1000.0 (/ (float (- ,end ,start)) internal-time-units-per-second))))
-             (log:info "~A took ~,2F ms" ,name ms)))
+           (multiple-value-prog1 (progn ,@body)
+             (let* ((,end (get-internal-real-time))
+                    (ms (* 1000.0 (/ (float (- ,end ,start)) internal-time-units-per-second))))
+               (log:info "~A took ~,2F ms" ,name ms))))
          (multiple-value-prog1 (progn ,@body)))))
 
 (defun render-frame (window renderer)
