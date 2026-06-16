@@ -1,0 +1,133 @@
+(in-package :vy.core)
+
+(defclass render-context ()
+  ((capacity :initform 256 :accessor context-capacity)
+   (count    :initform   0 :accessor context-count)
+   (next-logical-id :initform   0 :accessor context-next-logical-id)
+   (dirty-z-p       :initform nil :accessor context-dirty-z-p)
+   (logical-free-list :initform nil :accessor context-logical-free-list)
+     
+   ;; Hot arrays
+   (xs       :type (simple-array single-float (*)) :accessor xs)
+   (ys       :type (simple-array single-float (*)) :accessor ys)
+   (ws       :type (simple-array single-float (*)) :accessor ws)
+   (hs       :type (simple-array single-float (*)) :accessor hs)
+   ;; Colors packed as 32-bit integers (A-R-G-B)
+   (colors   :type (simple-array (unsigned-byte 32) (*)) :accessor colors)
+   
+   (draw-list           :type (simple-array non-negative-fixnum (*)) :accessor draw-list)
+   (logical-to-physical :type (simple-array non-negative-fixnum (*)) :accessor logical-to-physical)
+   (physical-to-logical :type (simple-array non-negative-fixnum (*)) :accessor physical-to-logical)
+   ))
+
+(defmethod initialize-instance :after ((ctx render-context) &key)
+  (let ((cap (context-capacity ctx)))
+    (setf (xs ctx)     (make-array cap :element-type 'single-float       :initial-element 0.0))
+    (setf (ys ctx)     (make-array cap :element-type 'single-float       :initial-element 0.0))
+    (setf (ws ctx)     (make-array cap :element-type 'single-float       :initial-element 0.0))
+    (setf (hs ctx)     (make-array cap :element-type 'single-float       :initial-element 0.0))
+    (setf (colors ctx) (make-array cap :element-type '(unsigned-byte 32) :initial-element 0))
+    
+    (setf (draw-list ctx)           (make-array cap :element-type 'non-negative-fixnum :initial-element 0))
+    (setf (logical-to-physical ctx) (make-array cap :element-type 'non-negative-fixnum :initial-element 0))
+    (setf (physical-to-logical ctx) (make-array cap :element-type 'non-negative-fixnum :initial-element 0))
+    ))
+
+
+(defun ensure-capacity (ctx)
+  (when (= (context-count ctx) (context-capacity ctx)) 
+    (let* ((old-cap (context-capacity ctx))
+           (new-cap (* old-cap 2))
+            
+           (new-xs (make-array new-cap :element-type 'single-float :initial-element 0.0))
+           (new-ys (make-array new-cap :element-type 'single-float :initial-element 0.0))
+           (new-ws (make-array new-cap :element-type 'single-float :initial-element 0.0))
+           (new-hs (make-array new-cap :element-type 'single-float :initial-element 0.0))
+           (new-colors (make-array new-cap :element-type '(unsigned-byte 32) :initial-element 0))
+         
+           (new-draw-list           (make-array new-cap :element-type 'non-negative-fixnum :initial-element 0))
+           (new-logical-to-physical (make-array new-cap :element-type 'non-negative-fixnum :initial-element 0))
+           (new-physical-to-logical (make-array new-cap :element-type 'non-negative-fixnum :initial-element 0))
+           )
+  
+      (log:info "Resizing SoA Render Context from ~A to ~A" old-cap new-cap)
+
+      (replace new-xs     (xs ctx))
+      (replace new-ys     (ys ctx))
+      (replace new-ws     (ws ctx))
+      (replace new-hs     (hs ctx))
+      (replace new-colors (colors ctx))
+    
+      (replace new-draw-list           (draw-list ctx))
+      (replace new-logical-to-physical (logical-to-physical ctx))
+      (replace new-physical-to-logical (physical-to-logical ctx))
+
+      (setf (context-capacity ctx) new-cap)
+
+      (setf (xs ctx) new-xs
+            (ys ctx) new-ys
+            (ws ctx) new-ws
+            (hs ctx) new-hs
+            (colors ctx) new-colors
+          
+            (draw-list ctx) new-draw-list
+            (logical-to-physical ctx) new-logical-to-physical
+            (physical-to-logical ctx) new-physical-to-logical
+            ))))
+
+(defun allocate-widget-id (ctx)
+  (ensure-capacity ctx)
+  (with-slots (next-logical-id count logical-to-physical physical-to-logical draw-list dirty-z-p logical-free-list) 
+      ctx
+    (let ((id (if (null logical-free-list)
+                  (incf next-logical-id) ;; Increment and return
+                  (pop logical-free-list))))
+
+      (setf (aref logical-to-physical id) count)
+      (setf (aref physical-to-logical count) id)
+
+      (setf (aref draw-list count) count)
+      (setf dirty-z-p t)
+      
+      (incf count)
+
+      id)))
+
+
+(defun deallocate-widget-id (ctx id)
+  (with-slots (xs ys ws hs colors 
+                  count logical-to-physical physical-to-logical draw-list dirty-z-p logical-free-list)
+      ctx
+    
+    (let* ((survivor-p-id  (1- count))
+           (survivor-l-id  (aref physical-to-logical survivor-p-id))
+           (victim-l-id    id)
+           (victim-p-id    (aref logical-to-physical id))
+           )
+      ;; Add to free-list
+      (push victim-l-id logical-free-list)
+      
+      ;; Copy old values to new place in list
+      (setf (aref xs victim-p-id) (aref xs survivor-p-id))
+      (setf (aref ys victim-p-id) (aref ys survivor-p-id))
+      (setf (aref ws victim-p-id) (aref ws survivor-p-id))
+      (setf (aref hs victim-p-id) (aref hs survivor-p-id))
+      (setf (aref colors victim-p-id) (aref colors survivor-p-id))
+
+      ;; Swap place in arrays
+      (setf (aref logical-to-physical survivor-l-id) victim-p-id)
+      (setf (aref physical-to-logical victim-p-id) survivor-l-id)
+
+      ;; Decrement count
+      (decf count)
+      
+      (setf dirty-z-p t)
+      )))
+
+(defun swap-and-pop (ctx)
+  (declare (ignore ctx))
+  (loop for i from 0 to 10
+        for j from 10 downto i 
+        do (format t "I ~A ~A ~%" i j))
+  
+  )
