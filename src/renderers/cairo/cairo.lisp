@@ -13,113 +13,141 @@
 (defclass cairo-renderer (renderer)
   (
    (name    :initform "cairo" :accessor cr-name)
-   (context :initform nil     :accessor cr-context)
-   (surface :initform nil     :accessor cr-surface)
    (texture :initform nil     :accessor cr-texture)
+   (pbo     :initform nil     :accessor cr-pbo)
+
    ))
 
 (defmethod initialize-instance :after ((renderer cairo-renderer) &key width height)
   (log:info "Init renderer ~A ~Ax~A" (cr-name renderer) width height)
-  (setf (cr-surface renderer) (cairo:create-image-surface :argb32 width height))
-  (setf (cr-context renderer) (cairo:create-context (cr-surface renderer)))
+  
+  ;; (setf (cr-surface renderer) (cairo:create-image-surface :argb32 width height))
+  ;; (setf (cr-context renderer) (cairo:create-context (cr-surface renderer)))
   )
 
 (defmethod resize :after ((renderer cairo-renderer) log-w log-h phys-w phys-h)
   (log:info "Resizing Cairo Surface to ~Ax~A" phys-w phys-h)
     
-  (when (cr-context renderer) (cairo:destroy (cr-context renderer)))
-  (when (cr-surface renderer) (cairo:destroy (cr-surface renderer)))
+  ;; (when (cr-context renderer) (cairo:destroy (cr-context renderer)))
+  ;; (when (cr-surface renderer) (cairo:destroy (cr-surface renderer)))
 
-  (setf (cr-surface renderer) (cairo:create-image-surface :argb32 phys-w phys-h))
-  (setf (cr-context renderer) (cairo:create-context (cr-surface renderer)))
+  ;; (setf (cr-surface renderer) (cairo:create-image-surface :argb32 phys-w phys-h))
+  ;; (setf (cr-context renderer) (cairo:create-context (cr-surface renderer)))
+  
+  ;; 1. Generate IDs if missing
+  (unless (cr-texture renderer)
+    (setf (cr-texture renderer) (first (gl:gen-textures 1))))
+  (unless (cr-pbo renderer)
+    (setf (cr-pbo renderer) (first (gl:gen-buffers 1))))
+
+  (gl:bind-buffer :pixel-unpack-buffer 0)
+  
+  ;; 2. Allocate the empty VRAM Texture
+  (gl:bind-texture :texture-2d (cr-texture renderer))
+  (gl:tex-parameter :texture-2d :texture-min-filter :linear)
+  (gl:tex-parameter :texture-2d :texture-mag-filter :linear)
+  (gl:tex-image-2d :texture-2d 0 :rgba8 phys-w phys-h 0 :bgra :unsigned-int-8-8-8-8-rev (cffi:null-pointer))
+
+  ;; 3. Allocate the PBO (The DMA bridge)
+  (gl:bind-buffer :pixel-unpack-buffer (cr-pbo renderer))
+  ;; :stream-draw tells the driver: "We will write to this every frame, and read it once "
+  (%gl:buffer-data  :pixel-unpack-buffer (* phys-w phys-h 4) (cffi:null-pointer) :stream-draw)
+  (gl:bind-buffer :pixel-unpack-buffer 0) 
+
   )
 
 (defmethod cleanup (renderer)
-  (when (cr-context renderer) (cairo:destroy (cr-context renderer)))
-  (when (cr-surface renderer) (cairo:destroy (cr-surface renderer))))
+  ;; (when (cr-context renderer) (cairo:destroy (cr-context renderer)))
+  ;; (when (cr-surface renderer) (cairo:destroy (cr-surface renderer)))
+  )
 
 
 (defmethod render ((renderer cairo-renderer))
   (let ((w (renderer-physical-width renderer))
         (h (renderer-physical-height renderer))
-        (cairo:*context* (cr-context renderer)))
+        (stride (* (renderer-physical-width renderer) 4))
+        )
 
     ;; (log:info "Start cairo render! ~Ax~A Scale ~Ax~A" w h
-              ;; (renderer-scale-x renderer)(renderer-scale-y renderer))
 
-    ;; === Cairo Drawing === 
+    (gl:bind-buffer :pixel-unpack-buffer (cr-pbo renderer))
+    (let ((mapped-ptr (gl:map-buffer :pixel-unpack-buffer :write-only)))
     
-    ;; Setup
-    (with-cairo-state
-      (cairo:set-operator :clear)
-      (cairo:paint))
+      ;; === Cairo Drawing === 
+      (let* ((surface (cairo:create-image-surface-for-data mapped-ptr :argb32 w h stride))
+             (cairo:*context* (cairo:create-context surface))
+             )
+      
     
-    (with-cairo-state
-      ;; (cairo:scale scale-x scale-y)
-      (cairo:set-source-rgba 1.0 1.0 1.0 1.0)
-      (cairo:rectangle 50 100 200 150)
-      (cairo:fill-path)
-      )
-
-
-    ;; (cairo:set-source-rgba 1.0 1.0 1.0 1.0)
-    ;; (cairo:rectangle 50 100 200 150)
-    ;; (cairo:fill-path)
-  
-    ;; UI
-    ;; (clear-canvas renderer '(0.39 0.58 0.93 1.0))
+        ;; Setup
+        (with-cairo-state
+          (cairo:set-operator :clear)
+          (cairo:paint))
     
-    (with-cairo-state
-      (cairo:scale (renderer-scale-x renderer) 
-                   (renderer-scale-y renderer))
+        (with-cairo-state
+          ;; (cairo:scale scale-x scale-y)
+          (cairo:set-source-rgba 1.0 1.0 1.0 1.0)
+          (cairo:rectangle 50 100 200 150)
+          (cairo:fill-path)
+          )
 
-      (draw-rect renderer 10 240 2000 200 '(1.0 0.3 1.0 1.0))
-      (draw-rect renderer (- w 102) (- h 102) 100 100 '(1.0 1.0 1.0 1.0))
-      (draw-rect renderer (- w 102) 2 100 100 '(1.0 1.0 1.0 1.0))
-      (draw-rect renderer 2 (- h 102) 100 100 '(1.0 1.0 1.0 1.0))
-      (draw-rect renderer 2 2 100 100 '(1.0 1.0 1.0 1.0))
-      )
+        ;; UI
+        (clear-canvas renderer '(0.39 0.58 0.93 1.0))
+    
+        (with-cairo-state
+          (cairo:scale (renderer-scale-x renderer) 
+                       (renderer-scale-y renderer))
 
-    ;; Flush
-    (cairo:surface-flush (cr-surface renderer))
+          (draw-rect renderer 10 240 2000 200 '(1.0 0.3 1.0 1.0))
+          (draw-rect renderer (- w 102) (- h 102) 100 100 '(1.0 1.0 1.0 1.0))
+          (draw-rect renderer (- w 102) 2 100 100 '(1.0 1.0 1.0 1.0))
+          (draw-rect renderer 2 (- h 102) 100 100 '(1.0 1.0 1.0 1.0))
+          (draw-rect renderer 2 2 100 100 '(1.0 1.0 1.0 1.0))
+          (draw-rect renderer 10 120 2 100 '(0.0 0.0 1.0 1.0))
+          )
+
+        ;; Flush
+        (cairo:surface-flush surface)
+        
+        ;; Cleanup
+        (cairo:destroy cairo:*context*)
+        (cairo:destroy surface)
+        )
+      
+      ;; Unbind PBO
+      (gl:unmap-buffer :pixel-unpack-buffer))
 
     ;; === OpenGL Texture Init === 
 
-    (unless (cr-texture renderer)
-      (setf (cr-texture renderer) (first (gl:gen-textures 1)))
-      (gl:bind-texture  :texture-2d (cr-texture renderer))
-      (gl:tex-parameter :texture-2d :texture-min-filter :linear)
-      (gl:tex-parameter :texture-2d :texture-mag-filter :linear))
     
     ;; === Upload pixels to GPU
 
     (gl:enable :texture-2d)
     (gl:bind-texture :texture-2d (cr-texture renderer))
-
-    (let ((data-ptr (cairo:image-surface-get-data (cr-surface renderer))))
-      (gl:tex-image-2d :texture-2d 0 :rgba w h 0 :bgra :unsigned-byte data-ptr)
-
+    (gl:tex-sub-image-2d :texture-2d 0 0 0 w h :bgra :unsigned-int-8-8-8-8-rev (cffi:null-pointer))
   
-      ;; === Draw to screen ===
+    ;; Reset pixel store state so we don't break standard OpenGL textures later
+    (gl:pixel-store :unpack-row-length 0)
+    
+    ;; === Draw to screen ===
 
-      (gl:matrix-mode :projection)
-      (gl:load-identity)
-      (gl:ortho 0 w h 0 -1 1)
-      (gl:matrix-mode :modelview)
-      (gl:load-identity)
+    (gl:matrix-mode :projection)
+    (gl:load-identity)
+    (gl:ortho 0 w h 0 -1 1)
+    (gl:matrix-mode :modelview)
+    (gl:load-identity)
 
-      (gl:begin :quads)
-      (gl:tex-coord 0 0) (gl:vertex 0 0)
-      (gl:tex-coord 1 0) (gl:vertex w 0)
-      (gl:tex-coord 1 1) (gl:vertex w h)
-      (gl:tex-coord 0 1) (gl:vertex 0 h)
-      (gl:end)
+    (gl:begin :quads)
+    (gl:tex-coord 0 0) (gl:vertex 0 0)
+    (gl:tex-coord 1 0) (gl:vertex w 0)
+    (gl:tex-coord 1 1) (gl:vertex w h)
+    (gl:tex-coord 0 1) (gl:vertex 0 h)
+    (gl:end))
 
-      (gl:disable :texture-2d))
-    ))
+  (gl:disable :texture-2d))
 
 (defmethod clear-canvas ((renderer cairo-renderer) color)
-  (log:info "Clear canvas ~A~&" (cr-context renderer)))
+  (log:info "Clear canvas ~A~&" (renderer-name renderer)))
 
 (defmethod draw-rect ((renderer cairo-renderer) x y width height color)
   (with-cairo-state

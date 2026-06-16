@@ -6,13 +6,17 @@
 
 ;; === Main loop ===
 
+(defparameter *stopwatch-enabled* nil)
+
 (defmacro with-stopwatch (name &body body)
   (with-gensyms (start end)
-    `(let ((,start (get-internal-real-time)))
-       (multiple-value-prog1 (progn ,@body))
-       (let* ((,end (get-internal-real-time))
-              (ms (* 1000.0 (/ (float (- ,end ,start)) internal-time-units-per-second))))
-         (log:info "~A took ~,2F ms" ,name ms)))))
+    `(if *stopwatch-enabled* 
+         (let ((,start (get-internal-real-time)))
+           (multiple-value-prog1 (progn ,@body))
+           (let* ((,end (get-internal-real-time))
+                  (ms (* 1000.0 (/ (float (- ,end ,start)) internal-time-units-per-second))))
+             (log:info "~A took ~,2F ms" ,name ms)))
+         (multiple-value-prog1 (progn ,@body)))))
 
 (defun render-frame (window renderer)
   (let ((log-w (glfw:width window))
@@ -38,7 +42,9 @@
 
        (handler-case
            (with-stopwatch "Draw"
-               (render renderer))
+             (render renderer)
+             ;; (log:info "GPU: ~A" (gl:get-string :renderer))
+             )
          (error (e)
            (log:error "Render got error: ~A" e)))
                      
@@ -103,7 +109,7 @@
                                             internal-time-units-per-second))))
                      
                      
-                     (log:info "Sleep ~A ~A ~A" sleep-time (/ frame-time internal-time-units-per-second) target-frame-time)
+                     ;; (log:info "Sleep ~A ~A ~A" sleep-time (/ frame-time internal-time-units-per-second) target-frame-time)
 
                      (when (plusp sleep-time) 
                        (sleep sleep-time)))
