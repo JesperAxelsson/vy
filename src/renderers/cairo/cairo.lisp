@@ -159,6 +159,6 @@
   )
 
 (defmethod draw-text ((renderer cairo-renderer) x y text font-size color)
-  (log:info "Draw text ~A text: ~A at (~A, ~A)~&" (cr-context renderer) text x y))
+  (log:info "Draw text ~A text: ~A at (~A, ~A)~&" (renderer-name renderer) text x y))
 
 

@@ -27,7 +27,9 @@
                 :components ((:file "package")
                              (:module "core"
                               :serial t
-                              :components ((:file "renderer")
+                              :components ((:file "render-context")
+                                           (:file "widget")
+                                           (:file "renderer")
                                            (:file "window")
                                            (:file "main")
                                            ))
@@ -52,6 +54,7 @@
                 :serial t
                 :components
                 ((:file "main")
+                 (:file "test-render-context")
                  )))
   :description "Test system for vy"
   :perform (test-op (op c) 

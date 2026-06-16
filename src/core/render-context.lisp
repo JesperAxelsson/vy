@@ -16,6 +16,7 @@
    (colors   :type (simple-array (unsigned-byte 32) (*)) :accessor colors)
    
    (draw-list           :type (simple-array non-negative-fixnum (*)) :accessor draw-list)
+
    (logical-to-physical :type (simple-array non-negative-fixnum (*)) :accessor logical-to-physical)
    (physical-to-logical :type (simple-array non-negative-fixnum (*)) :accessor physical-to-logical)
    ))
@@ -35,6 +36,8 @@
 
 
 (defun ensure-capacity (ctx)
+  (format t "Count: ~A Capacity: ~A ~%" (context-count ctx) (context-capacity ctx))
+
   (when (= (context-count ctx) (context-capacity ctx)) 
     (let* ((old-cap (context-capacity ctx))
            (new-cap (* old-cap 2))
@@ -80,9 +83,11 @@
   (with-slots (next-logical-id count logical-to-physical physical-to-logical draw-list dirty-z-p logical-free-list) 
       ctx
     (let ((id (if (null logical-free-list)
-                  (incf next-logical-id) ;; Increment and return
+                  (prog1 next-logical-id (incf next-logical-id)) ;; Increment and return
                   (pop logical-free-list))))
 
+      ;; TODO: If we allocate and destroy a lot of id's the next-logical-id 
+      ;;       index might outgrow our allocated array.
       (setf (aref logical-to-physical id) count)
       (setf (aref physical-to-logical count) id)
 

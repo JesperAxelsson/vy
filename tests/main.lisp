@@ -12,4 +12,4 @@
 
 (test reactive-plumbing
       "Test test"
-        (is (= 2 (1+ 1)) "Testing math")))
+        (is (= 2 (1+ 1)) "Testing math"))
