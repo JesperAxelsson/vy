@@ -16,6 +16,8 @@
    (colors   :type (simple-array (unsigned-byte 32) (*)) :accessor colors)
    
    (draw-list           :type (simple-array non-negative-fixnum (*)) :accessor draw-list)
+   (z-levels            :type (simple-array fixnum (*))              :accessor z-levels)
+
 
    (logical-to-physical :type (simple-array non-negative-fixnum (*)) :accessor logical-to-physical)
    (physical-to-logical :type (simple-array non-negative-fixnum (*)) :accessor physical-to-logical)
@@ -30,13 +32,15 @@
     (setf (colors ctx) (make-array cap :element-type '(unsigned-byte 32) :initial-element 0))
     
     (setf (draw-list ctx)           (make-array cap :element-type 'non-negative-fixnum :initial-element 0))
+    (setf (z-levels  ctx)           (make-array cap :element-type 'fixnum              :initial-element 0))
+
     (setf (logical-to-physical ctx) (make-array cap :element-type 'non-negative-fixnum :initial-element 0))
     (setf (physical-to-logical ctx) (make-array cap :element-type 'non-negative-fixnum :initial-element 0))
     ))
 
 
 (defun ensure-capacity (ctx)
-  (format t "Count: ~A Capacity: ~A ~%" (context-count ctx) (context-capacity ctx))
+  ;; (format t "Count: ~A Capacity: ~A ~%" (context-count ctx) (context-capacity ctx))
 
   (when (= (context-count ctx) (context-capacity ctx)) 
     (let* ((old-cap (context-capacity ctx))
@@ -49,11 +53,13 @@
            (new-colors (make-array new-cap :element-type '(unsigned-byte 32) :initial-element 0))
          
            (new-draw-list           (make-array new-cap :element-type 'non-negative-fixnum :initial-element 0))
+           (new-z-levels            (make-array new-cap :element-type 'fixnum              :initial-element 0))
+
            (new-logical-to-physical (make-array new-cap :element-type 'non-negative-fixnum :initial-element 0))
            (new-physical-to-logical (make-array new-cap :element-type 'non-negative-fixnum :initial-element 0))
            )
   
-      (log:info "Resizing SoA Render Context from ~A to ~A" old-cap new-cap)
+      ;; (log:info "Resizing SoA Render Context from ~A to ~A" old-cap new-cap)
 
       (replace new-xs     (xs ctx))
       (replace new-ys     (ys ctx))
@@ -62,6 +68,8 @@
       (replace new-colors (colors ctx))
     
       (replace new-draw-list           (draw-list ctx))
+      (replace new-z-levels            (z-levels  ctx))
+
       (replace new-logical-to-physical (logical-to-physical ctx))
       (replace new-physical-to-logical (physical-to-logical ctx))
 
@@ -74,6 +82,8 @@
             (colors ctx) new-colors
           
             (draw-list ctx) new-draw-list
+            (z-levels ctx)  new-z-levels
+
             (logical-to-physical ctx) new-logical-to-physical
             (physical-to-logical ctx) new-physical-to-logical
             ))))
@@ -101,7 +111,8 @@
 
 (defun deallocate-widget-id (ctx id)
   (with-slots (xs ys ws hs colors 
-                  count logical-to-physical physical-to-logical draw-list dirty-z-p logical-free-list)
+                  count logical-to-physical physical-to-logical dirty-z-p logical-free-list
+                  z-levels)
       ctx
     
     (let* ((survivor-p-id  (1- count))
@@ -122,6 +133,8 @@
       ;; Swap place in arrays
       (setf (aref logical-to-physical survivor-l-id) victim-p-id)
       (setf (aref physical-to-logical victim-p-id) survivor-l-id)
+      (setf (aref z-levels victim-p-id) (aref z-levels survivor-p-id))
+
 
       ;; Decrement count
       (decf count)
@@ -129,10 +142,17 @@
       (setf dirty-z-p t)
       )))
 
-(defun swap-and-pop (ctx)
-  (declare (ignore ctx))
-  (loop for i from 0 to 10
-        for j from 10 downto i 
-        do (format t "I ~A ~A ~%" i j))
-  
-  )
+(defun sort-draw-list (ctx)
+  (with-slots (xs ys ws hs colors 
+                  draw-list count dirty-z-p z-levels)
+  ctx
+    (when dirty-z-p
+      (let ((window (make-array count :displaced-to draw-list :element-type non-negative-fixnum)))
+        (stable-sort window (lambda (a b) (< (aref z-levels a)
+                                             (aref z-levels b))))
+     
+        (setf dirty-z-p nil)))))
+
+(defun set-widget-z (ctx logical-id new-z)
+  (let* ((phys-id (aref (logical-to-physical ctx) logical-id)))
+    (setf (aref (z-levels ctx) phys-id) new-z)))

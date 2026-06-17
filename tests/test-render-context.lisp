@@ -55,3 +55,61 @@
 
     ;; 4. THE CRITICAL TEST: The survivor's map MUST point to physical index 1 now!
     (fiveam:is (= 1 (aref (vy::logical-to-physical ctx) id-2)))))
+
+
+(fiveam:test z-buffer-allocation-and-resizing
+  (let ((ctx (make-instance 'vy::render-context)))
+    ;; Verify z-levels array is initialized
+    (fiveam:is (= 256 (length (vy::z-levels ctx))))
+    
+    ;; Force a resize
+    (loop repeat 257 do (vy::allocate-widget-id ctx))
+    (fiveam:is (= 512 (length (vy::z-levels ctx))))))
+
+(fiveam:test z-buffer-swap-and-pop
+  (let* ((ctx (make-instance 'vy::render-context))
+         (id-0 (vy::allocate-widget-id ctx))
+         (id-1 (vy::allocate-widget-id ctx))  ;; Victim
+         (id-2 (vy::allocate-widget-id ctx))) ;; Survivor
+    
+    ;; Assign unique Z-levels directly to the physical slots for testing
+    (vy::set-widget-z ctx 0 10)
+    (vy::set-widget-z ctx 1 20)
+    (vy::set-widget-z ctx 2 30)
+
+    ;; Destroy the middle widget
+    (vy::deallocate-widget-id ctx id-1)
+
+    ;; The survivor's Z-level (30) should have moved to physical index 1
+    (fiveam:is (= 30 (aref (vy::z-levels ctx) 1)))))
+
+(fiveam:test z-buffer-sorting
+  (let* ((ctx (make-instance 'vy::render-context))
+         (id-0 (vy::allocate-widget-id ctx))
+         (id-1 (vy::allocate-widget-id ctx))
+         (id-2 (vy::allocate-widget-id ctx)))
+    
+    ;; Scramble the Z-levels. 
+    ;; Physical 0 has Z=5
+    ;; Physical 1 has Z=1
+    ;; Physical 2 has Z=10
+    (vy::set-widget-z ctx 0 5)
+    (vy::set-widget-z ctx 1 1)
+    (vy::set-widget-z ctx 2 10)
+
+    
+    ;; Manually flag as dirty (normally done by your setters/allocators)
+    (setf (vy::context-dirty-z-p ctx) t)
+    
+    ;; Run the sort function you are going to write
+    (vy::sort-draw-list ctx)
+    
+    ;; The draw-list should now point to physical indices in Z-order (lowest to highest)
+    ;; Order should be: Physical 1 (Z=1), Physical 0 (Z=5), Physical 2 (Z=10)
+    (fiveam:is (= 1 (aref (vy::draw-list ctx) 0)))
+    (fiveam:is (= 0 (aref (vy::draw-list ctx) 1)))
+    (fiveam:is (= 2 (aref (vy::draw-list ctx) 2)))
+    
+    ;; The sort function should reset the dirty flag
+    (fiveam:is (null (vy::context-dirty-z-p ctx)))))
+ 
