@@ -1,5 +1,7 @@
 (in-package :vy.core)
 
+(defvar *render-context* nil)
+
 (defclass render-context ()
   ((capacity :initform 256 :accessor context-capacity)
    (count    :initform   0 :accessor context-count)
@@ -24,6 +26,7 @@
    ))
 
 (defmethod initialize-instance :after ((ctx render-context) &key)
+  ;; (format t "~&Init render context~&")
   (let ((cap (context-capacity ctx)))
     (setf (xs ctx)     (make-array cap :element-type 'single-float       :initial-element 0.0))
     (setf (ys ctx)     (make-array cap :element-type 'single-float       :initial-element 0.0))
@@ -39,7 +42,7 @@
     ))
 
 
-(defun ensure-capacity (ctx)
+(defun ensure-capacity (&optional (ctx *render-context*))
   ;; (format t "Count: ~A Capacity: ~A ~%" (context-count ctx) (context-capacity ctx))
 
   (when (= (context-count ctx) (context-capacity ctx)) 
@@ -88,7 +91,7 @@
             (physical-to-logical ctx) new-physical-to-logical
             ))))
 
-(defun allocate-widget-id (ctx)
+(defun allocate-widget-id (&optional (ctx *render-context*))
   (ensure-capacity ctx)
   (with-slots (next-logical-id count logical-to-physical physical-to-logical draw-list dirty-z-p logical-free-list) 
       ctx
@@ -109,7 +112,7 @@
       id)))
 
 
-(defun deallocate-widget-id (ctx id)
+(defun deallocate-widget-id (id &optional (ctx *render-context*))
   (with-slots (xs ys ws hs colors 
                   count logical-to-physical physical-to-logical dirty-z-p logical-free-list
                   z-levels)
@@ -142,17 +145,40 @@
       (setf dirty-z-p t)
       )))
 
-(defun sort-draw-list (ctx)
+(defun sort-draw-list (&optional (ctx *render-context*))
   (with-slots (xs ys ws hs colors 
                   draw-list count dirty-z-p z-levels)
-  ctx
+      ctx
     (when dirty-z-p
-      (let ((window (make-array count :displaced-to draw-list :element-type non-negative-fixnum)))
+      (let ((window (make-array count :displaced-to draw-list :element-type 'non-negative-fixnum)))
         (stable-sort window (lambda (a b) (< (aref z-levels a)
                                              (aref z-levels b))))
      
         (setf dirty-z-p nil)))))
 
-(defun set-widget-z (ctx logical-id new-z)
-  (let* ((phys-id (aref (logical-to-physical ctx) logical-id)))
-    (setf (aref (z-levels ctx) phys-id) new-z)))
+(defun %create-sym-name (prefix symbol)
+  (intern (concatenate 'string (string-upcase prefix) (symbol-name symbol))))
+
+(defmacro %define-widget-property (prop source) 
+  (let ((get-name (%create-sym-name "widget-" prop))
+        (new-name (gensym "NEW-")))
+    `(progn
+       (defun ,get-name (logical-id &optional (ctx *render-context*))
+         (aref (,source ctx) 
+               (aref (logical-to-physical ctx) logical-id)))
+  
+       (defun (setf ,get-name) (,new-name logical-id &optional (ctx *render-context*))
+         (setf (aref (,source ctx)
+                     (aref (logical-to-physical ctx) logical-id))
+               ,new-name)
+         ,new-name))))
+
+  
+
+(%define-widget-property x xs)
+(%define-widget-property y ys)
+(%define-widget-property w ws)
+(%define-widget-property h hs)
+(%define-widget-property color colors)
+(%define-widget-property z z-levels)
+
