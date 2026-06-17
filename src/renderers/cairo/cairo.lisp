@@ -43,16 +43,16 @@
   (gl:bind-buffer :pixel-unpack-buffer 0)
   
   ;; 2. Allocate the empty VRAM Texture
-  (gl:bind-texture :texture-2d (cr-texture renderer))
+  (gl:bind-texture  :texture-2d (cr-texture renderer))
   (gl:tex-parameter :texture-2d :texture-min-filter :linear)
   (gl:tex-parameter :texture-2d :texture-mag-filter :linear)
-  (gl:tex-image-2d :texture-2d 0 :rgba8 phys-w phys-h 0 :bgra :unsigned-int-8-8-8-8-rev (cffi:null-pointer))
+  (gl:tex-image-2d  :texture-2d 0 :rgba8 phys-w phys-h 0 :bgra :unsigned-int-8-8-8-8-rev (cffi:null-pointer))
 
   ;; 3. Allocate the PBO (The DMA bridge)
-  (gl:bind-buffer :pixel-unpack-buffer (cr-pbo renderer))
+  (gl:bind-buffer  :pixel-unpack-buffer (cr-pbo renderer))
   ;; :stream-draw tells the driver: "We will write to this every frame, and read it once "
-  (%gl:buffer-data  :pixel-unpack-buffer (* phys-w phys-h 4) (cffi:null-pointer) :stream-draw)
-  (gl:bind-buffer :pixel-unpack-buffer 0) 
+  (%gl:buffer-data :pixel-unpack-buffer (* phys-w phys-h 4) (cffi:null-pointer) :stream-draw)
+  (gl:bind-buffer  :pixel-unpack-buffer 0) 
 
   )
 
@@ -78,7 +78,6 @@
              (cairo:*context* (cairo:create-context surface))
              )
       
-    
         ;; Setup
         (with-cairo-state
           (cairo:set-operator :clear)
@@ -98,12 +97,21 @@
           (cairo:scale (renderer-scale-x renderer) 
                        (renderer-scale-y renderer))
 
-          (draw-rect renderer 10 240 2000 200 '(1.0 0.3 1.0 1.0))
-          (draw-rect renderer (- w 102) (- h 102) 100 100 '(1.0 1.0 1.0 1.0))
-          (draw-rect renderer (- w 102) 2 100 100 '(1.0 1.0 1.0 1.0))
-          (draw-rect renderer 2 (- h 102) 100 100 '(1.0 1.0 1.0 1.0))
-          (draw-rect renderer 2 2 100 100 '(1.0 1.0 1.0 1.0))
-          (draw-rect renderer 10 120 2 100 '(0.0 0.0 1.0 1.0))
+          ;; (log:info "=== Start draw ===")
+
+          (loop repeat (context-count *render-context*)
+                for ix across (draw-list *render-context*)
+                do (let ((x (aref (xs *render-context*) ix))
+                         (y (aref (ys *render-context*) ix))
+                         (w (aref (ws *render-context*) ix))
+                         (h (aref (hs *render-context*) ix))
+                         ;; (color (colors ix))
+                         )
+                  ;;   (log:info "Draw rect ~A at X:~A Y:~A" ix x y)
+                     (when (and (> w 0) (> h 0))
+                       (draw-rect renderer x y w h '(1.0 0.3 1.0 1.0)))))
+          
+          ;; (log:info "=== End draw ===")
           )
 
         ;; Flush

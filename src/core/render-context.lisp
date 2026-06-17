@@ -3,10 +3,10 @@
 (defvar *render-context* nil)
 
 (defclass render-context ()
-  ((capacity :initform 256 :accessor context-capacity)
-   (count    :initform   0 :accessor context-count)
-   (next-logical-id :initform   0 :accessor context-next-logical-id)
-   (dirty-z-p       :initform nil :accessor context-dirty-z-p)
+  ((capacity          :initform 256 :accessor context-capacity)
+   (count             :initform   0 :accessor context-count)
+   (next-logical-id   :initform   0 :accessor context-next-logical-id)
+   (dirty-z-p         :initform nil :accessor context-dirty-z-p)
    (logical-free-list :initform nil :accessor context-logical-free-list)
      
    ;; Hot arrays
@@ -156,8 +156,9 @@
      
         (setf dirty-z-p nil)))))
 
-(defun %create-sym-name (prefix symbol)
-  (intern (concatenate 'string (string-upcase prefix) (symbol-name symbol))))
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun %create-sym-name (prefix symbol)
+    (intern (concatenate 'string (string-upcase prefix) (symbol-name symbol)))))
 
 (defmacro %define-widget-property (prop source) 
   (let ((get-name (%create-sym-name "widget-" prop))
@@ -174,7 +175,6 @@
          ,new-name))))
 
   
-
 (%define-widget-property x xs)
 (%define-widget-property y ys)
 (%define-widget-property w ws)
@@ -182,3 +182,15 @@
 (%define-widget-property color colors)
 (%define-widget-property z z-levels)
 
+(defun add-widget (x y w h color &optional (ctx *render-context*))
+  (declare (ignore color))
+  (let ((*render-context* ctx)
+        (id (allocate-widget-id)))
+    
+    (setf (widget-x id) x)
+    (setf (widget-y id) y)
+    (setf (widget-h id) h)
+    (setf (widget-w id) w)
+    id)
+  ;; (setf (widget-color id) color)
+  )
