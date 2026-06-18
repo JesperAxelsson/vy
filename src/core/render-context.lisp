@@ -45,7 +45,8 @@
 (defun ensure-capacity (&optional (ctx *render-context*))
   ;; (format t "Count: ~A Capacity: ~A ~%" (context-count ctx) (context-capacity ctx))
 
-  (when (= (context-count ctx) (context-capacity ctx)) 
+  (when (or (= (context-count ctx) (context-capacity ctx))
+            (>= (context-next-logical-id ctx) (context-capacity ctx)))
     (let* ((old-cap (context-capacity ctx))
            (new-cap (* old-cap 2))
             
@@ -182,8 +183,19 @@
 (%define-widget-property color colors)
 (%define-widget-property z z-levels)
 
-(defun add-widget (x y w h color &optional (ctx *render-context*))
-  (declare (ignore color))
+
+(declaim (inline pack-color))
+(defun pack-color (r g b a)
+  "Packs 4 8-bit color channles into a single 32-bit unsigned integer."
+  (declare (type (unsigned-byte 8) r g b a)
+           (optimize (speed 3) (safety 0)))
+  (logior (ash r 24)
+          (ash g 16)
+          (ash b  8)
+          a))
+
+
+(defun add-widget (x y w h &optional (color nil) (ctx *render-context*))
   (let ((*render-context* ctx)
         (id (allocate-widget-id)))
     
@@ -191,6 +203,29 @@
     (setf (widget-y id) y)
     (setf (widget-h id) h)
     (setf (widget-w id) w)
+
+    (if color
+        (setf (widget-color id) color)
+        (setf (widget-color id) (pack-color 255 255 255 255)))
     id)
-  ;; (setf (widget-color id) color)
   )
+
+
+(defun clear-all-widgets (&optional (ctx *render-context*))
+  (setf (context-count ctx) 0)
+  (setf (context-next-logical-id ctx) 0))
+
+(defun test-widget (count width height)
+  (clear-all-widgets)
+  (let ((sx (/ width  (+ count count)))
+        (sy (/ height (+ count count)))
+        )
+    (loop for y from 0 to count
+          do (loop for i from 0 to count
+                   do (add-widget (float (* i sx)) 
+                                  (float (* y sy)) 
+                                  (float (/ sx 2)) 
+                                  (float (/ sy 2))
+                                  (pack-color 255 0 0 255))))))
+
+

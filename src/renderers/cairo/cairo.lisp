@@ -82,13 +82,6 @@
         (with-cairo-state
           (cairo:set-operator :clear)
           (cairo:paint))
-    
-        (with-cairo-state
-          ;; (cairo:scale scale-x scale-y)
-          (cairo:set-source-rgba 1.0 1.0 1.0 1.0)
-          (cairo:rectangle 50 100 200 150)
-          (cairo:fill-path)
-          )
 
         ;; UI
         (clear-canvas renderer '(0.39 0.58 0.93 1.0))
@@ -105,11 +98,11 @@
                          (y (aref (ys *render-context*) ix))
                          (w (aref (ws *render-context*) ix))
                          (h (aref (hs *render-context*) ix))
-                         ;; (color (colors ix))
+                         (color (aref (colors *render-context*) ix))
                          )
-                  ;;   (log:info "Draw rect ~A at X:~A Y:~A" ix x y)
+                       ;; (log:info "Draw rect ~A at X:~A Y:~A" color x y)
                      (when (and (> w 0) (> h 0))
-                       (draw-rect renderer x y w h '(1.0 0.3 1.0 1.0)))))
+                       (draw-rect renderer x y w h color))))
           
           ;; (log:info "=== End draw ===")
           )
@@ -155,15 +148,22 @@
   (gl:disable :texture-2d))
 
 (defmethod clear-canvas ((renderer cairo-renderer) color)
-  (log:info "Clear canvas ~A~&" (renderer-name renderer)))
+  (declare (ignore color))
+  ;; (log:info "Clear canvas ~A~&" (renderer-name renderer))
+  )
 
 (defmethod draw-rect ((renderer cairo-renderer) x y width height color)
-  (with-cairo-state
-    (cairo:set-source-rgba 1.0 1.0 1.0 1.0)
-    (cairo:rectangle x y width height)
-    (cairo:fill-path))
-
-  ;; (log:info "Draw rect ~A sized ~Ax~A at (~A, ~A)~&" (cr-context renderer) width height x y)
+  ;; (log:info "Color ~A" color)
+  (let (
+        (r (/ (ldb (byte 8 24) color) 255.0))
+        (g (/ (ldb (byte 8 16) color) 255.0))
+        (b (/ (ldb (byte 8  8) color) 255.0))
+        (a (/ (ldb (byte 8  0) color) 255.0))
+        )
+    (with-cairo-state
+      (cairo:set-source-rgba r g b a)
+      (cairo:rectangle x y width height)
+      (cairo:fill-path)))
   )
 
 (defmethod draw-text ((renderer cairo-renderer) x y text font-size color)

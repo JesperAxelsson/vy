@@ -37,12 +37,12 @@
          (with-stopwatch "Window resize"
            (resize renderer log-w log-h phys-w phys-h))
          (gl:viewport 0 0 phys-w phys-h))
-       
-       (gl:clear :color-buffer)
 
        (handler-case
            (with-stopwatch "Draw"
              (sort-draw-list)
+
+             (gl:clear :color-buffer)
 
              (render renderer)
              ;; (log:info "GPU: ~A" (gl:get-string :renderer))
@@ -91,18 +91,14 @@
                        
                        (render-frame window renderer)
 
-
                        (let* ((render-end (get-internal-real-time))
                               (render-ms (* 1000.0 (/ (float (- render-end render-start)) 
                                                       internal-time-units-per-second))))
                          (log:info "PURE RENDER TIME: ~A ms" render-ms)))
                      )
-                       
                      
-          
                    ;; Wait for events
                    (glfw:poll-events :timeout t)
-
                 
                    ;; Sleep a bit so we don't spin the cpu
                    (let* ((frame-time (float (- (get-internal-real-time) frame-start)))
