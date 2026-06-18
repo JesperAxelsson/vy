@@ -28,7 +28,9 @@
                 :serial t
                 :components ((:file "package")
                              
-                             ;; (:file "core/slot-map")
+                             (:file "core/slot-map")
+                             (:file "core/soa")
+
                              (:file "core/render-context")
                              (:file "core/widget")
                              (:file "core/renderer")

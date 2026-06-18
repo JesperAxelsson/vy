@@ -134,8 +134,8 @@
   (if *app-running* 
       (log:error "The application is already running")
       (progn 
-        (unless *render-context*
-          (setf *render-context* (make-instance 'render-context)))
+        (unless vy.render-context::*render-context*
+          (setf vy.render-context::*render-context* (make-instance 'vy.render-context::render-context)))
 
         (format t "~&Asking the main thread to spawn the window...~%")
         (trivial-main-thread:with-body-in-main-thread (:blocking nil)

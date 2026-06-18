@@ -1,3 +1,8 @@
+(uiop:define-package #:vy.utils
+  (:use #:cl #:alexandria #:trivia)
+  (:export :create-sym-name)
+  )
+
 (uiop:define-package #:vy.slot-map
   (:use #:cl)
   (:export #:make-slot-map
@@ -7,8 +12,14 @@
            #:slot-lookup
            ))
 
+(uiop:define-package #:vy.soa
+  (:use #:cl #:alexandria #:trivia #:vy.utils)
+  (:export :define-soa)
+  )
+
+
 (uiop:define-package #:vy.render-context
-  (:use #:cl #:alexandria #:trivia #:vy.slot-map)
+  (:use #:cl #:alexandria #:trivia #:vy.slot-map #:vy.soa #:vy.utils)
   (:export #:render-context
            #:allocate-primitive
            #:deallocate-primitive
@@ -19,8 +30,8 @@
            ))
 
 (uiop:define-package #:vy.widget
-(:use #:cl #:alexandria #:trivia #:vy.slot-map #:vy.render-context)
-)
+  (:use #:cl #:alexandria #:trivia #:vy.slot-map #:vy.render-context)
+  )
 
 
 (uiop:define-package #:vy.core
