@@ -2,7 +2,7 @@
   :version "0.0.1"
   :author "Jesper Axelsson"
   :license ""
-  :depends-on (#:vy/core)
+  :depends-on (#:vy/core #:trivial-package-local-nicknames)
   :description "Testing ui development"
   :components ((:file "package"))
   :in-order-to ((test-op (test-op "vy/tests"))))
@@ -21,26 +21,22 @@
                #:bordeaux-threads
                #:trivial-main-thread
                ;; #:lparallel
-               #:log4cl)
+               #:log4cl
+               #:trivial-package-local-nicknames
+               )
   :components ((:module "src"
                 :serial t
                 :components ((:file "package")
-                             (:module "core"
-                              :serial t
-                              :components ((:file "render-context")
-                                           (:file "widget")
-                                           (:file "renderer")
-                                           (:file "window")
-                                           (:file "main")
-                                           ))
-                             (:module "renderers" 
-                              :serial t
-                              :components ((:module "cairo"
-                                            :serial t
-                                            :components ((:file "cairo"))
-                                            
-                                            ))
-                              ))))
+                             
+                             ;; (:file "core/slot-map")
+                             (:file "core/render-context")
+                             (:file "core/widget")
+                             (:file "core/renderer")
+                             (:file "core/window")
+                             (:file "core/main")
+
+                             (:file "renderers/cairo/cairo")
+                              )))
   :description "Core data layer and business logic")
 
 
