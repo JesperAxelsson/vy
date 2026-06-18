@@ -1,4 +1,4 @@
-(in-package :vy.core)
+(in-package #:vy.core)
 
 (defclass vy-window (glfw:window)
   ((ui-needs-redraw :initform t :accessor ui-needs-redraw)))

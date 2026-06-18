@@ -1,4 +1,4 @@
-(in-package :vy.core)
+(in-package #:vy.core)
 
 ;; === Renderer ===
 

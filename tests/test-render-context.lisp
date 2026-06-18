@@ -8,7 +8,7 @@
 ;; === How to run ===
 ;; Load the test system
 ;; (asdf:test-system "vy")
-;; (in-package :vy.tests)
+;; (in-package #:vy.tests)
 ;; (fiveam:run! 'render-context-suite)
 
 (in-package #:vy.tests)
@@ -22,7 +22,7 @@
     (fiveam:is (= 256 (vy::context-capacity ctx)))
     
     ;; Allocate 257 to trigger the ensure-capacity resize
-    (loop repeat 257 do (vy::allocate-widget-id ctx))
+    (loop repeat 257 do (vy::allocate-primitive ctx))
     
     ;; Verify capacity doubled and count is accurate
     (fiveam:is (= 512 (vy::context-capacity ctx)))
@@ -31,9 +31,9 @@
 
 (test swap-and-pop-logic
   (let* ((ctx (make-instance 'vy::render-context))
-         (id-0 (vy::allocate-widget-id ctx))
-         (id-1 (vy::allocate-widget-id ctx))  ;; The Victim
-         (id-2 (vy::allocate-widget-id ctx))) ;; The Survivor
+         (id-0 (vy::allocate-primitive ctx))
+         (id-1 (vy::allocate-primitive ctx))  ;; The Victim
+         (id-2 (vy::allocate-primitive ctx))) ;; The Survivor
     (declare (ignore id-0))
     
     ;; Set dummy X values so we can track the physical movement of memory
@@ -41,8 +41,8 @@
     (setf (aref (vy::xs ctx) 1) 200.0) ;; Belonged to id-1
     (setf (aref (vy::xs ctx) 2) 300.0) ;; Belonged to id-2
 
-    ;; Destroy the middle widget
-    (vy::deallocate-widget-id id-1 ctx)
+    ;; Destroy the middle primitive
+    (vy::deallocate-primitive id-1 ctx)
 
     ;; 1. The total count should now be 2
     (fiveam:is (= 2 (vy::context-count ctx)))
@@ -63,39 +63,39 @@
     (fiveam:is (= 256 (length (vy::z-levels ctx))))
     
     ;; Force a resize
-    (loop repeat 257 do (vy::allocate-widget-id ctx))
+    (loop repeat 257 do (vy::allocate-primitive ctx))
     (fiveam:is (= 512 (length (vy::z-levels ctx))))))
 
 (fiveam:test z-buffer-swap-and-pop
   (let ((vy::*render-context* (make-instance 'vy::render-context)))  
-    (let ((id-0 (vy::allocate-widget-id))
-          (id-1 (vy::allocate-widget-id))  ;; Victim
-          (id-2 (vy::allocate-widget-id))) ;; Survivor
+    (let ((id-0 (vy::allocate-primitive))
+          (id-1 (vy::allocate-primitive))  ;; Victim
+          (id-2 (vy::allocate-primitive))) ;; Survivor
     
       ;; Assign unique Z-levels directly to the physical slots for testing
-      (setf (vy::widget-z id-0) 10)
-      (setf (vy::widget-z id-1) 20)
-      (setf (vy::widget-z id-2) 30)
+      (setf (vy::primitive-z id-0) 10)
+      (setf (vy::primitive-z id-1) 20)
+      (setf (vy::primitive-z id-2) 30)
 
-      ;; Destroy the middle widget
-      (vy::deallocate-widget-id id-1)
+      ;; Destroy the middle primitive
+      (vy::deallocate-primitive id-1)
 
       ;; The survivor's Z-level (30) should have moved to physical index 1
-      (fiveam:is (= 30 (vy::widget-z id-2))))))
+      (fiveam:is (= 30 (vy::primitive-z id-2))))))
 
 (fiveam:test z-buffer-sorting
   (let* ((vy::*render-context* (make-instance 'vy::render-context))
-         (id-0 (vy::allocate-widget-id))
-         (id-1 (vy::allocate-widget-id))
-         (id-2 (vy::allocate-widget-id)))
+         (id-0 (vy::allocate-primitive))
+         (id-1 (vy::allocate-primitive))
+         (id-2 (vy::allocate-primitive)))
     
     ;; Scramble the Z-levels. 
     ;; Physical 0 has Z=5
     ;; Physical 1 has Z=1
     ;; Physical 2 has Z=10
-    (setf (vy::widget-z id-0) 5)
-    (setf (vy::widget-z id-1) 1)
-    (setf (vy::widget-z id-2) 10)
+    (setf (vy::primitive-z id-0) 5)
+    (setf (vy::primitive-z id-1) 1)
+    (setf (vy::primitive-z id-2) 10)
 
     
     ;; Manually flag as dirty (normally done by your setters/allocators)

@@ -1,5 +1,6 @@
-(in-package :vy.core)
+(in-package #:vy.widget)
 
+(defvar *root-widget* nil)
 
 (defclass widget ()
   ((id      :initform nil      :accessor widget-id)
@@ -7,4 +8,4 @@
 
 
 (defmethod initialize-instance :after ((w widget) &key context)
-  (setf (widget-id w) (allocate-widget-id context)))
+  (setf (widget-id w) (allocate-primitive context)))

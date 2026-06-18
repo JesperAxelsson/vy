@@ -1,4 +1,4 @@
-(in-package :vy.core)
+(in-package #:vy.render-context)
 
 (defvar *render-context* nil)
 
@@ -20,9 +20,12 @@
    (draw-list           :type (simple-array non-negative-fixnum (*)) :accessor draw-list)
    (z-levels            :type (simple-array fixnum (*))              :accessor z-levels)
 
-
    (logical-to-physical :type (simple-array non-negative-fixnum (*)) :accessor logical-to-physical)
    (physical-to-logical :type (simple-array non-negative-fixnum (*)) :accessor physical-to-logical)
+   
+   ;; Graph of primitives
+   ;; (first-ids :type (simple-array non-negative-fixnum (*)) :accessor first-ids)
+   ;; (next-ids  :type (simple-array non-negative-fixnum (*)) :accessor next-ids)
    ))
 
 (defmethod initialize-instance :after ((ctx render-context) &key)
@@ -39,6 +42,9 @@
 
     (setf (logical-to-physical ctx) (make-array cap :element-type 'non-negative-fixnum :initial-element 0))
     (setf (physical-to-logical ctx) (make-array cap :element-type 'non-negative-fixnum :initial-element 0))
+    
+    ;; (setf (first-ids ctx) (make-array cap :element-type 'non-negative-fixnum :initial-element 0))
+    ;; (setf (next-ids  ctx) (make-array cap :element-type 'non-negative-fixnum :initial-element 0))
     ))
 
 
@@ -61,6 +67,9 @@
 
            (new-logical-to-physical (make-array new-cap :element-type 'non-negative-fixnum :initial-element 0))
            (new-physical-to-logical (make-array new-cap :element-type 'non-negative-fixnum :initial-element 0))
+           
+           ;; (new-first-ids (make-array new-cap :element-type 'non-negative-fixnum :initial-element 0))
+           ;; (new-next-ids  (make-array new-cap :element-type 'non-negative-fixnum :initial-element 0))
            )
   
       ;; (log:info "Resizing SoA Render Context from ~A to ~A" old-cap new-cap)
@@ -77,6 +86,9 @@
       (replace new-logical-to-physical (logical-to-physical ctx))
       (replace new-physical-to-logical (physical-to-logical ctx))
 
+      ;; (replace new-first-ids           (first-ids ctx))
+      ;; (replace new-next-ids            (next-ids  ctx))
+
       (setf (context-capacity ctx) new-cap)
 
       (setf (xs ctx) new-xs
@@ -90,9 +102,12 @@
 
             (logical-to-physical ctx) new-logical-to-physical
             (physical-to-logical ctx) new-physical-to-logical
+
+            ;; (first-ids ctx) new-first-ids
+            ;; (next-ids  ctx) new-next-ids
             ))))
 
-(defun allocate-widget-id (&optional (ctx *render-context*))
+(defun allocate-primitive (&optional (ctx *render-context*))
   (ensure-capacity ctx)
   (with-slots (next-logical-id count logical-to-physical physical-to-logical draw-list dirty-z-p logical-free-list) 
       ctx
@@ -113,9 +128,10 @@
       id)))
 
 
-(defun deallocate-widget-id (id &optional (ctx *render-context*))
+(defun deallocate-primitive (id &optional (ctx *render-context*))
   (with-slots (xs ys ws hs colors 
                   count logical-to-physical physical-to-logical dirty-z-p logical-free-list
+                  first-ids next-ids
                   z-levels)
       ctx
     
@@ -138,7 +154,9 @@
       (setf (aref logical-to-physical survivor-l-id) victim-p-id)
       (setf (aref physical-to-logical victim-p-id) survivor-l-id)
       (setf (aref z-levels victim-p-id) (aref z-levels survivor-p-id))
-
+      
+      ;; (setf (aref first-ids victim-p-id) (aref first-ids survivor-p-id))
+      ;; (setf (aref next-ids victim-p-id)  (aref next-ids survivor-p-id))
 
       ;; Decrement count
       (decf count)
@@ -158,11 +176,94 @@
         (setf dirty-z-p nil)))))
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (defun %create-sym-name (prefix symbol)
-    (intern (concatenate 'string (string-upcase prefix) (symbol-name symbol)))))
+  (defun %create-sym-name (format &rest symbols)
+    (let ((names (mapcar #'string symbols)))
+      (intern (apply #'format nil (string-upcase format) names)))))
 
-(defmacro %define-widget-property (prop source) 
-  (let ((get-name (%create-sym-name "widget-" prop))
+(defmacro define-soa (name &key scalars arrays) 
+  (let* ((struct-constructor (%create-sym-name "make-~A" name))
+
+         (create-fn     (%create-sym-name "create-~A" name))
+         (swap-fn       (%create-sym-name "swap-~A" name))
+         (ensure-cap-fn (%create-sym-name "~A-ensure-capacity" name))
+
+         (count-accessor    (%create-sym-name "~A-count" name))
+         (capacity-accessor (%create-sym-name "~A-count" name))
+         )
+         
+    `(progn 
+       ;; Define struct
+       (defstruct ,name 
+         (capacity 0 :type non-negative-fixnum)
+         (count    0 :type non-negative-fixnum)
+         ,@(loop for (s-name s-type s-init) in scalars
+                 collect `(,s-name ,s-init :type ,s-type))
+         ,@(loop for (a-name a-type) in arrays
+                 collect `(,a-name nil :type (simple-array ,a-type (*)))))
+
+       ;; Create function
+       (defun ,create-fn (&optional (capacity 256)
+                                    ,@(loop for (s-name s-type s-init) in scalars 
+                                            collect (list s-name s-init)))
+         (,struct-constructor  
+          :capacity capacity
+          :count    0 
+          ;; Init scalars with keys and defaults
+          ,@(loop for (s-name s-type s-init) in scalars
+                  append (list (make-keyword s-name) 
+                               s-name))
+          ;; Allocate arrays
+          ,@(loop for (a-name a-type a-init) in arrays
+                  append (list (make-keyword a-name) 
+                               `(make-array capacity :element-type ',a-type :initial-element ,a-init)))))
+
+       ;; Resize
+       (defun ,ensure-cap-fn (ctx)
+         (let ((cap (,capacity-accessor ctx)))
+           (when (>= (,count-accessor ctx) cap)
+             (let* ((old-cap (if (<= cap 0) 16 cap))
+                    (new-cap (* old-cap 2))
+                    ,@(loop for (a-name a-type a-init) in arrays
+                            collect (list (%create-sym-name "new-~A" a-name) 
+                                          `(make-array new-cap :element-type ',a-type :initial-element ,a-init))))
+
+               ;; Old to new arrays
+               ;; (replace )
+               ,@(loop for (a-name a-type a-init) in arrays
+                       collect `(replace ,(%create-sym-name "new-~A" a-name)
+                                         (,a-name ctx)))
+             
+               ;; Update with new capacity
+               (setf (,capacity-accessor ctx) new-cap)
+
+               ;; Update pointers
+               (setf 
+                ,@(loop for (a-name a-type a-init) in arrays
+                        append `((,a-name ctx) ,(%create-sym-name "new-~A" a-name)))
+                )
+             
+               ))))
+       
+       ;; Swap-fn
+       (defun ,swap-fn (ctx index)
+         (let ((last-idx (1- (,count-accessor ctx))))
+           ,@(loop for (a-name a-type a-init) in arrays
+                   for accessor = (%create-sym-name "~A-~A" name a-name)
+                   collect `(setf (aref (,accessor ctx) index)
+                                  (aref (,accessor ctx) last-idx)))
+           (decf (,count-accessor ctx))
+           ))
+       )))
+
+(define-soa widget-context 
+  :scalars ((banana   fixnum 0)
+            (free-list list nil))
+  :arrays  ((xs       single-float 0.0)
+            (colors   (unsigned-byte 32) 0)))
+
+
+(defmacro %define-primitive-property (prop source) 
+  (let ((get-name (%create-sym-name "primitive-~A" prop))
         (new-name (gensym "NEW-")))
     `(progn
        (defun ,get-name (logical-id &optional (ctx *render-context*))
@@ -176,12 +277,12 @@
          ,new-name))))
 
   
-(%define-widget-property x xs)
-(%define-widget-property y ys)
-(%define-widget-property w ws)
-(%define-widget-property h hs)
-(%define-widget-property color colors)
-(%define-widget-property z z-levels)
+(%define-primitive-property x xs)
+(%define-primitive-property y ys)
+(%define-primitive-property w ws)
+(%define-primitive-property h hs)
+(%define-primitive-property color colors)
+(%define-primitive-property z z-levels)
 
 
 (declaim (inline pack-color))
@@ -195,37 +296,52 @@
           a))
 
 
-(defun add-widget (x y w h &optional (color nil) (ctx *render-context*))
+(defun add-primitive (x y w h &optional (color nil) (ctx *render-context*))
   (let ((*render-context* ctx)
-        (id (allocate-widget-id)))
+        (id (allocate-primitive)))
     
-    (setf (widget-x id) x)
-    (setf (widget-y id) y)
-    (setf (widget-h id) h)
-    (setf (widget-w id) w)
+    (setf (primitive-x id) x)
+    (setf (primitive-y id) y)
+    (setf (primitive-h id) h)
+    (setf (primitive-w id) w)
 
     (if color
-        (setf (widget-color id) color)
-        (setf (widget-color id) (pack-color 255 255 255 255)))
+        (setf (primitive-color id) color)
+        (setf (primitive-color id) (pack-color 255 255 255 255)))
     id)
   )
 
 
-(defun clear-all-widgets (&optional (ctx *render-context*))
+(defun clear-all-primitives (&optional (ctx *render-context*))
   (setf (context-count ctx) 0)
   (setf (context-next-logical-id ctx) 0))
 
-(defun test-widget (count width height)
-  (clear-all-widgets)
+(defun test-primitive (count width height)
+  (clear-all-primitives)
   (let ((sx (/ width  (+ count count)))
         (sy (/ height (+ count count)))
         )
     (loop for y from 0 to count
           do (loop for i from 0 to count
-                   do (add-widget (float (* i sx)) 
-                                  (float (* y sy)) 
-                                  (float (/ sx 2)) 
-                                  (float (/ sy 2))
-                                  (pack-color 255 0 0 255))))))
+                   do (add-primitive (float (* i sx)) 
+                                     (float (* y sy)) 
+                                     (float (/ sx 2)) 
+                                     (float (/ sy 2))
+                                     (pack-color 255 0 0 255))))))
 
 
+(defun pick-primitive (mx my &optional (ctx *render-context*))
+  "Pick first primitive at pos (mx, my) in Z order."
+  (with-slots (xs ys hs ws count
+                  z-levels draw-list physical-to-logical)
+      ctx
+    (loop for i from (1- count) downto 0
+          for ix = (aref draw-list i)
+          for x  = (aref xs ix)
+          for y  = (aref ys ix)
+          for w  = (aref ws ix)
+          for h  = (aref hs ix)
+
+          do (when (and (<= x mx (+ x w))
+                        (<= y my (+ y h)))
+               (return (aref physical-to-logical ix))))))
