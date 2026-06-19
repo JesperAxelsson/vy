@@ -1,4 +1,4 @@
-(in-package #:vy.core)
+(in-package #:vy.renderer)
 
 ;; --- Cairo Renderer ---
 
@@ -92,27 +92,30 @@
 
           ;; (log:info "=== Start draw ===")
 
-          (loop repeat (context-count *render-context*)
-                for ix across (draw-list *render-context*)
-                do (let ((x (aref (xs *render-context*) ix))
-                         (y (aref (ys *render-context*) ix))
-                         (w (aref (ws *render-context*) ix))
-                         (h (aref (hs *render-context*) ix))
-                         (color (aref (colors *render-context*) ix))
-                         )
-                       ;; (log:info "Draw rect ~A at X:~A Y:~A" color x y)
-                     (when (and (> w 0) (> h 0))
-                       (draw-rect renderer x y w h color))))
+          (with-rc (count xs ys ws hs colors draw-list) 
+              *render-context*
+              (loop for i from 0 below count
+                    for ix = (aref draw-list i) 
+                    do (let ((x (aref xs ix))
+                             (y (aref ys ix))
+                             (w (aref ws ix))
+                             (h (aref hs ix))
+                             (color (aref colors ix)))
+                              
+                         ;; (log:info "Draw rect ~A at X:~A Y:~A" color x y)
+                         (when (and (> w 0) (> h 0))
+                           (draw-rect renderer x y w h color))))
           
-          ;; (log:info "=== End draw ===")
-          )
+            ;; (log:info "=== End draw ===")
+            )
 
-        ;; Flush
-        (cairo:surface-flush surface)
+          ;; Flush
+          (cairo:surface-flush surface)
         
-        ;; Cleanup
-        (cairo:destroy cairo:*context*)
-        (cairo:destroy surface)
+          ;; Cleanup
+          (cairo:destroy cairo:*context*)
+          (cairo:destroy surface)
+          )
         )
       
       ;; Unbind PBO

@@ -30,7 +30,7 @@
        ;; Handle resize
        (when (or (/= log-w (renderer-logical-width renderer))
                  (/= log-h (renderer-logical-height renderer))
-                 (/= phys-h (renderer-physical-height renderer))
+                 (/= phys-w (renderer-physical-width renderer))
                  (/= phys-h (renderer-physical-height renderer)))
 
 
@@ -40,7 +40,7 @@
 
        (handler-case
            (with-stopwatch "Draw"
-             (sort-draw-list)
+             (vy.render-context:sort-draw-list)
 
              (gl:clear :color-buffer)
 
@@ -65,7 +65,7 @@
   (log:info "Init done")
 
   (let ((window (make-instance 'vy-window :width 800 :height 600 :title "Vy app"))
-        (renderer (make-instance 'cairo-renderer :width 800 :height 600))
+        (renderer (make-instance 'vy.renderer::cairo-renderer :width 800 :height 600))
         (frame-start (get-internal-real-time))
         (target-frame-time (float (/ 1.0 60.0))))
 
@@ -134,8 +134,10 @@
   (if *app-running* 
       (log:error "The application is already running")
       (progn 
-        (unless vy.render-context::*render-context*
-          (setf vy.render-context::*render-context* (make-instance 'vy.render-context::render-context)))
+        (unless vy.render-context:*render-context*
+          (setf vy.render-context:*render-context* (vy.render-context::create-render-context)))
+        ;; (setf vy.render-context:*render-context* (make-instance 'vy.render-context:render-context)))
+
 
         (format t "~&Asking the main thread to spawn the window...~%")
         (trivial-main-thread:with-body-in-main-thread (:blocking nil)

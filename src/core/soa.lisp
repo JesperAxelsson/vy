@@ -5,20 +5,48 @@
     (let ((names (mapcar #'string symbols)))
       (intern (apply #'format nil (string-upcase format) names)))))
 
-(defmacro define-soa (name &key scalars arrays) 
-  (let* ((struct-constructor (create-sym-name "make-~A" name))
+(defmacro define-soa (name &key prefix scalars arrays) 
+  (let* ((prefix-raw (if prefix 
+                         (create-sym-name "~A" prefix)
+                         (create-sym-name "~A" name)))
+         (prefix-str (create-sym-name "~A-" prefix-raw))
 
-         (create-fn     (create-sym-name "create-~A" name))
-         (swap-fn       (create-sym-name "swap-~A" name))
-         (ensure-cap-fn (create-sym-name "~A-ensure-capacity" name))
+         (struct-constructor (create-sym-name "make-~A"            name))
+         (create-fn          (create-sym-name "create-~A"          name))
+         
+         (swap-fn            (create-sym-name "~Aswap"             prefix-str))
+         (ensure-cap-fn      (create-sym-name "~Aensure-capacity"  prefix-str))
 
-         (count-accessor    (create-sym-name "~A-count" name))
-         (capacity-accessor (create-sym-name "~A-count" name))
+         (count-accessor     (create-sym-name "~Acount"            prefix-str))
+         (capacity-accessor  (create-sym-name "~Acapacity"         prefix-str))
+
+         (with-macro-name    (create-sym-name "with-~A"             prefix-raw))
+         ;; (accessor-list (append
+                         ;; (list `(capacity ,capacity-accessor)
+                               ;; `(count ,count-accessor))
+                         ;; (loop for (s-name) in scalars
+                               ;; collect `(,s-name ,(create-sym-name "~A~A" prefix-str (symbol-name s-name))))
+                         ;; (loop for (a-name) in arrays
+                               ;; collect `(,a-name ,(create-sym-name "~A~A" prefix-str (symbol-name a-name))))
+                         ;; ))
+
+         
+         (scalar-accessors (loop for (s-name) in arrays
+                                collect (create-sym-name "~A~A" prefix-str s-name)))
+
+         (array-accessors (loop for (a-name) in arrays
+                                collect (create-sym-name "~A~A" prefix-str a-name)))
+
+
+         (export-symbols (append (list name struct-constructor create-fn swap-fn
+                                       ensure-cap-fn capacity-accessor with-macro-name)
+                                 scalar-accessors
+                                 array-accessors))
          )
          
     `(progn 
        ;; Define struct
-       (defstruct ,name 
+       (defstruct (,name (:conc-name ,prefix-str)) 
          (capacity 0 :type non-negative-fixnum)
          (count    0 :type non-negative-fixnum)
          ,@(loop for (s-name s-type s-init) in scalars
@@ -55,8 +83,9 @@
                ;; Old to new arrays
                ;; (replace )
                ,@(loop for (a-name a-type a-init) in arrays
+                       for accessor = (create-sym-name "~A~A" prefix-str a-name)
                        collect `(replace ,(create-sym-name "new-~A" a-name)
-                                         (,a-name ctx)))
+                                         (,accessor ctx)))
              
                ;; Update with new capacity
                (setf (,capacity-accessor ctx) new-cap)
@@ -64,7 +93,8 @@
                ;; Update pointers
                (setf 
                 ,@(loop for (a-name a-type a-init) in arrays
-                        append `((,a-name ctx) ,(create-sym-name "new-~A" a-name)))
+                        for accessor = (create-sym-name "~A~A" prefix-str a-name)
+                        append `((,accessor ctx) ,(create-sym-name "new-~A" a-name)))
                 )
              
                ))))
@@ -73,53 +103,28 @@
        (defun ,swap-fn (ctx index)
          (let ((last-idx (1- (,count-accessor ctx))))
            ,@(loop for (a-name a-type a-init) in arrays
-                   for accessor = (create-sym-name "~A-~A" name a-name)
+                   for accessor = (create-sym-name "~A~A" prefix-str a-name)
                    collect `(setf (aref (,accessor ctx) index)
                                   (aref (,accessor ctx) last-idx)))
            (decf (,count-accessor ctx))
            ))
+
+       ;; With accessor
+       (defmacro ,with-macro-name (slots ctx-var &body body) 
+         (let ((bindings (loop for slot in slots
+                               for acc-sym = (intern (format nil "~A~A" ',prefix-str (symbol-name slot))
+                                                     (symbol-package ',name))
+                               collect `(,slot ,acc-sym))))
+           (list* 'with-accessors bindings ctx-var body)))
+
+       (export ',export-symbols)
+       
+       ',name
        )))
 
-(progn
-  (defstruct widget-context2
-    (capacity 0 :type non-negative-fixnum)
-    (count 0 :type non-negative-fixnum)
-    (banana 0 :type fixnum)
-    (free-list nil :type list)
-    (xs nil :type (simple-array single-float (*)))
-    (colors nil :type (simple-array (unsigned-byte 32) (*))))
-  (defun create-widget-context2
-      (&optional (capacity 256) (banana 0) (free-list nil))
-    (make-widget-context2 :capacity capacity :count 0 :banana banana :free-list
-                          free-list :xs
-                          (make-array capacity :element-type 'single-float :initial-element 0.0)
-                          :colors
-                          (make-array capacity :element-type '(unsigned-byte 32) :initial-element
-                                      0)))
-  (defun widget-context2-ensure-capacity (ctx)
-    (let ((cap (widget-context2-count ctx)))
-      (when (>= (widget-context2-count ctx) cap)
-        (let* ((old-cap
-                 (if (<= cap 0)
-                     16
-                     cap))
-               (new-cap (* old-cap 2))
-               (new-xs
-                 (make-array new-cap :element-type 'single-float :initial-element
-                             0.0))
-               (new-colors
-                 (make-array new-cap :element-type '(unsigned-byte 32)
-                             :initial-element 0)))
-          (replace new-xs (xs ctx))
-          (replace new-colors (colors ctx))
-          (setf (widget-context2-count ctx) new-cap)
-          (setf (xs ctx) new-xs
-                (colors ctx) new-colors)))))
-  (defun swap-widget-context2 (ctx index)
-    (let ((last-idx (1- (widget-context2-count ctx))))
-      (setf (aref (widget-context2-xs ctx) index)
-            (aref (widget-context2-xs ctx) last-idx))
-      (setf (aref (widget-context2-colors ctx) index)
-            (aref (widget-context2-colors ctx) last-idx))
-      (decf (widget-context2-count ctx)))))
+;; (define-soa widget-context2
+;; :scalars ((banana   fixnum 0)
+;; (free-list list nil))
+;; :arrays  ((xs       single-float 0.0)
+;; (colors   (unsigned-byte 32) 0)))
 

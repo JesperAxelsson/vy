@@ -37,6 +37,8 @@
 
 (defun slot-allocate (sm physical-index)
   "Claims an ID and maps it to a physical index"
+  (ensure-slot-map-capacity sm)
+
   (let ((index (slot-map-first-free sm)))
     ;; Pop of the list
     (setf (slot-map-first-free sm) 
@@ -50,7 +52,7 @@
 
 (defun slot-deallocate (sm logical-id)
   "Kills the ID by incrementing its generation, and adds it back to the free pool"
-  (let ((index      (id-index logical-id))
+  (let ((index      (id-index      logical-id))
         (generation (id-generation logical-id)))
     (when (= generation (aref (slot-map-generations sm) index))
       (incf (aref (slot-map-generations sm) index))
@@ -64,6 +66,16 @@
     (if (= generation (aref (slot-map-generations sm) index))
         (aref (slot-map-physical-indices sm) index)
         nil)))
+
+(defun slot-move (sm logical-id new-physical-id)
+  "Move the logical id to a new physical id"
+  (let ((index      (id-index      logical-id))
+        (generation (id-generation logical-id)))
+    (if (= generation (aref (slot-map-generations sm) index))
+        (setf (aref (slot-map-physical-indices sm) index) new-physical-id)
+        nil))
+  )
+
 
 (defun ensure-slot-map-capacity (sm)
   (when (= (slot-map-first-free sm) +null-index+)
