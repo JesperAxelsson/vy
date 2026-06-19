@@ -1,24 +1,32 @@
 (in-package #:vy.widget)
 
+
+;; Add state as variable bit size
+;; (eval-when (:compile-toplevel :load-toplevel :execute)
+;; (defconstant +state-width+ 32))
+
 (defvar *widget-context* nil)
+
 
 (define-soa widget-context
   :prefix wc
   :scalars (;; The Widget ID generator
             (id-map slot-map (make-initialized-slot-map))
             ;; Top of the tree
-            (root-id fixnum -1))
+            (root-id logical-id 0))
 
   :arrays (;; Core Identity
            (types   keyword :none)
-           (states  keyword :none)
+           (states  (unsigned-byte 32) 0)
            (dirty-p boolean t)
 
-           ;; Topology
-           (parent-ids       fixnum -1)
-           (first-child-ids  fixnum -1)
-           (next-sibling-ids fixnum -1)
-           (prev-sibling-ids fixnum -1)
+           ;; Topology (widget graph)
+           (parent-ids       logical-id +null-id+)
+           (first-child-ids  logical-id +null-id+)
+           (last-child-ids   logical-id +null-id+)
+           (next-sibling-ids logical-id +null-id+)
+           (prev-sibling-ids logical-id +null-id+)
+
 
            ;; Geometry
            (xs single-float 0.0)
@@ -27,60 +35,121 @@
            (hs single-float 0.0)
 
            ;; Render Link
-           (first-primitive-ids fixnum -1)
+           (first-primitive-ids logical-id +null-id+)
            ))
 
 
-(defun allocate-widget ()
+
+(defun allocate-widget (&key (parent +null-id+))
   "Allocates a widget and returns its stable Logical ID."
+  (wc-ensure-capacity *widget-context*)
+
   (with-wc (count id-map 
-                  parent-ids first-child-ids next-sibling-ids prev-sibling-ids)
+                  parent-ids first-child-ids next-sibling-ids prev-sibling-ids last-child-ids
+                  types states first-primitive-ids)
       *widget-context*
-    (wc-ensure-capacity *widget-context*)
     (let ((p-idx count))
+      ;; Claim the slot
       (incf count)
-      (let ((logical-id (slot-allocate id-map p-idx)))
+      
+      (let ((lid (slot-allocate id-map p-idx)))
         
         ;; Initialize topology to "empty" state
-        (setf (aref parent-ids p-idx) -1)
-        (setf (aref first-child-ids p-idx) -1)
-        (setf (aref next-sibling-ids p-idx) -1)
-        (setf (aref prev-sibling-ids p-idx) -1)
+        (setf (aref types p-idx)  :none)
+        (setf (aref states p-idx) 0)
+
+        ;; Setup relations
+        (setf (aref parent-ids p-idx)           +null-id+)
+        (setf (aref first-child-ids p-idx)      +null-id+)
+        (setf (aref last-child-ids p-idx)       +null-id+)
+        (setf (aref next-sibling-ids p-idx)     +null-id+)
+        (setf (aref prev-sibling-ids p-idx)     +null-id+)
+        (setf (aref first-primitive-ids p-idx)  +null-id+)
+
+        ;; Attach to parent if requested
+        (when (not (= parent +null-id+))
+          (widget-add-child parent lid))
         
-        logical-id))))
+        lid))))
 
 
-
-
-(defun add-child (parent-logical-id child-logical-id)
+(defun widget-add-child (parent-lid child-lid)
   "Appends a child to a parent's UI tree"
-  (with-wc (id-map parent-ids first-child-ids next-sibling-ids prev-sibling-ids) 
+  (with-wc (id-map parent-ids first-child-ids next-sibling-ids prev-sibling-ids last-child-ids) 
       *widget-context*
-    (let ((p-idx (slot-lookup id-map parent-logical-id))
-          (c-idx (slot-lookup id-map child-logical-id)))
+    (let ((p-idx (slot-lookup id-map parent-lid))
+          (c-idx (slot-lookup id-map child-lid)))
       (when (and p-idx c-idx)
         ;; The child should point to the parent
-        (setf (aref parent-ids c-idx) parent-logical-id)
+        (setf (aref parent-ids c-idx) parent-lid)
         
         ;; Check if the parent already has children
-        (let ((first-child-logical (aref first-child-ids p-idx)))
-          (if (= first-child-logical -1)
+        (let ((last-child-lid (aref last-child-ids p-idx)))
+          (if (= last-child-lid +null-id+)
               ;; Parent is empty, child becomes first child
-              (setf (aref first-child-ids p-idx) child-logical-id)
+              (setf (aref first-child-ids p-idx) child-lid
+                    (aref last-child-ids  p-idx) child-lid)
               ;; Parent already has children, find the last sibling and append
-              (loop for current-logical = first-child-logical then next-logical
-                    for current-idx = (slot-lookup id-map current-logical)
-                    for next-logical = (aref next-sibling-ids current-idx)
+              (let ((old-tail-idx (slot-lookup id-map last-child-lid)))
+                ;; Link old tail with the new child
+                (setf (aref next-sibling-ids old-tail-idx) child-lid)
 
-                    ;; Keep walking until we find the next sibling that has no next sibling
-                    while (not (= next-logical -1))
-
-                    finally (progn 
-                              (setf (aref next-sibling-ids current-idx) child-logical-id)
-                              (setf (aref prev-sibling-ids c-idx) current-logical))
-                    )))
+                ;; Link the new child back to new old tail
+                (setf (aref prev-sibling-ids c-idx) last-child-lid)
+                
+                ;; Update the widget tail
+                (setf (aref last-child-ids p-idx) child-lid)
+                )))
         ))))
 
+(defun widget-remove (lid)
+  "Remove widget from tree"
+  (with-wc (id-map count parent-ids first-child-ids next-sibling-ids prev-sibling-ids last-child-ids
+                   first-primitive-ids)
+      *widget-context*
+    (let* ((idx             (slot-lookup id-map       lid))
+           (parent-lid      (aref parent-ids          idx))
+           (first-child-lid (aref first-child-ids     idx))
+           (next-sib-lid    (aref next-sibling-ids    idx))
+           (prev-sib-lid    (aref prev-sibling-ids    idx))
+           (first-prim-id   (aref first-primitive-ids idx))
+           )
+      
+      (loop for cur-lid  = first-child-lid then next-lid
+            while (/= cur-lid +null-id+)
+
+            for cur-idx  = (slot-lookup id-map cur-lid)
+            for next-lid = (aref next-sibling-ids cur-idx)
+            do (widget-remove cur-lid)
+            )
+
+      ;; If any sibling is live, we tie them together
+      (let* ((has-next (/= next-sib-lid +null-id+))
+             (has-prev (/= prev-sib-lid +null-id+))
+             (n-pid (when has-next (slot-lookup id-map next-sib-lid)))
+             (p-pid (when has-prev (slot-lookup id-map prev-sib-lid)))
+             )
+        
+        (if n-pid
+            (setf (aref prev-sibling-ids n-pid) prev-sib-lid)
+            (when (/= parent-lid +null-id+)
+              (setf (aref last-child-ids (slot-lookup id-map parent-lid)) prev-sib-lid)))
+        
+        (if p-pid
+            (setf (aref next-sibling-ids p-pid) next-sib-lid)
+            (when (/= parent-lid +null-id+)
+              (setf (aref first-child-ids (slot-lookup id-map parent-lid)) next-sib-lid)))
+        )
+      
+      ;; Engine Sync
+      (when (/= first-prim-id +null-id+)
+        ;; Remove primites attached to widget
+        (deallocate-primitive first-prim-id))
+
+      ;; Free up the slot and run the swaps
+      (let ((physical-idx-to-swap (slot-remove-and-swap id-map lid)))
+        (wc-swap *widget-context* physical-idx-to-swap))
+      )))
 
 ;; (defmacro %define-primitive-property (prop source) 
 ;; (let ((get-name (create-sym-name "primitive-~A" prop))

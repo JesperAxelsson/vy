@@ -28,6 +28,7 @@
                 :serial t
                 :components ((:file "package")
                              
+                             (:file "core/util")
                              (:file "core/slot-map")
                              (:file "core/soa")
 

@@ -20,6 +20,7 @@
            
            ;; Reverse lookup of Physical index to logical id
            ;; TODO: Ask if this should not be in the slot map?
+           ;;       It should not, lets fix when we are done with widget
            (logical-ids fixnum               0)
            ))
 

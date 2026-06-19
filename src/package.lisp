@@ -1,3 +1,6 @@
+;; To get types:
+;; Tool A: The declaim ftype (The Global Contract)
+;; Tool B: The the Operator (The Inline Guarantee)
 
 ;; Slow down loop
 (declaim (optimize (debug 3) (speed 1) (safety 3)))
@@ -7,19 +10,26 @@
 
 (uiop:define-package #:vy.utils
   (:use #:cl #:alexandria #:trivia)
-  (:export :create-sym-name)
-  )
+  (:export #:create-sym-name
+           #:logical-id
+           #:physical-id
+           #:+null-index+
+           #:+null-id+
+           ))
 
 (uiop:define-package #:vy.slot-map
-  (:use #:cl)
+  (:use #:cl #:vy.utils)
   (:export #:slot-map
+           #:slot-reverse-lookup
+           #:sm-active-count
+
            #:make-slot-map
            #:init-slot-map
            #:make-initialized-slot-map
            #:slot-allocate
+           #:slot-remove-and-swap
            #:slot-deallocate
            #:slot-lookup
-           #:slot-move
            ))
 
 (uiop:define-package #:vy.soa
@@ -59,10 +69,11 @@
 
 
 (uiop:define-package #:vy.widget
-  (:use #:cl #:alexandria #:trivia #:vy.slot-map #:vy.render-context #:vy.soa)
+  (:use #:cl #:alexandria #:trivia #:vy.slot-map #:vy.render-context #:vy.soa #:vy.utils)
   (:export #:*widget-context*
            #:allocate-widget 
-           #:add-child)
+           #:widget-remove 
+           #:widget-add-child)
   )
 
 
