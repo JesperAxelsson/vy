@@ -35,6 +35,9 @@
     (setf (aref phys-array (1- len)) +null-index+)) 
   sm)
 
+(defun make-initialized-slot-map ()
+  (init-slot-map (make-slot-map)))
+
 (defun slot-allocate (sm physical-index)
   "Claims an ID and maps it to a physical index"
   (ensure-slot-map-capacity sm)

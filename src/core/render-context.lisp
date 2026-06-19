@@ -2,9 +2,6 @@
 
 (defvar *render-context* nil)
 
-(defun make-initialized-slot-map ()
-  (init-slot-map (make-slot-map)))
-
 (define-soa render-context
   :prefix "RC"
   :scalars ((dirty-z-p boolean  nil)

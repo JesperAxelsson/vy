@@ -15,6 +15,7 @@
   (:export #:slot-map
            #:make-slot-map
            #:init-slot-map
+           #:make-initialized-slot-map
            #:slot-allocate
            #:slot-deallocate
            #:slot-lookup
@@ -59,6 +60,9 @@
 
 (uiop:define-package #:vy.widget
   (:use #:cl #:alexandria #:trivia #:vy.slot-map #:vy.render-context #:vy.soa)
+  (:export #:*widget-context*
+           #:allocate-widget 
+           #:add-child)
   )
 
 

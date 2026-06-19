@@ -53,6 +53,8 @@
                 :components
                 ((:file "main")
                  (:file "test-render-context")
+                 (:file "test-widget")
+
                  )))
   :description "Test system for vy"
   :perform (test-op (op c) 
