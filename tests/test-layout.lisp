@@ -36,8 +36,6 @@
           
           (setf (aref gaps r-idx) 10.0f0)
 
-          (format t "GAp? ~A~%" (aref gaps r-idx))
-          
           ;; Child 1 wants to be 100x50
           (setf (aref req-ws c1-idx) 100.0f0)
           (setf (aref req-hs c1-idx) 50.0f0)
@@ -150,3 +148,29 @@
           (is (= 30.0f0  (aref ys c2-idx)) "Child 2 Y failed align :center")
           (is (= 50.0f0  (aref ws c2-idx)))
           (is (= 40.0f0  (aref hs c2-idx))))))))
+
+
+(test layout-dirty-flag-optimization-test
+  "Tests that arrange-tree does not trigger the dirty-p flag if geometry is unchanged."
+  (let ((*widget-context* (create-widget-context 10)))
+    (let ((root (allocate-widget)))
+      (with-wc (id-map layout-masks xs ys ws hs dirty-p) *widget-context*
+        (let ((r-idx (slot-lookup id-map root)))
+                                        
+          ;; Set root to absolute 
+          (setf (aref layout-masks r-idx) 
+                (make-layout-mask +dir-absolute+ +justify-start+ +align-stretch+))
+                                        
+          ;; 1. First run: It should write coordinates and flag dirty
+          (arrange-tree root 0.0f0 0.0f0 500.0f0 500.0f0)
+          (is (eq t (aref dirty-p r-idx)) "Widget should be dirty after initial layout")
+                                        
+          ;; 2. Simulate the Render Sync loop clearing the flag
+          (setf (aref dirty-p r-idx) nil)
+                                        
+          ;; 3. Second run: Window didn't resize. Run arrange-tree again with exact same inputs.
+          (arrange-tree root 0.0f0 0.0f0 500.0f0 500.0f0)
+                                        
+          ;; 4. Check the optimization!
+          (is (eq nil (aref dirty-p r-idx)) "Optimization failed: Widget was needlessly marked dirty!"))))))
+
