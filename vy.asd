@@ -35,7 +35,13 @@
                              (:file "core/render-context")
                              (:file "core/widget")
                              (:file "core/renderer")
+                             
+                             ;; Systems
+                             (:file "core/layout")
+                             
+                             ;; ?
                              (:file "core/window")
+
                              (:file "core/main")
 
                              (:file "renderers/cairo/cairo")

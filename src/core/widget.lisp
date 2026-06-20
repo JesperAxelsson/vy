@@ -1,10 +1,6 @@
 (in-package #:vy.widget)
 
-
-;; Add state as variable bit size
-;; (eval-when (:compile-toplevel :load-toplevel :execute)
-;; (defconstant +state-width+ 32))
-
+;; Use defvar in the release later. Maybe...
 (defvar *widget-context* nil)
 
 
@@ -27,12 +23,18 @@
            (next-sibling-ids logical-id +null-id+)
            (prev-sibling-ids logical-id +null-id+)
 
-
            ;; Geometry
            (xs single-float 0.0)
            (ys single-float 0.0)
            (ws single-float 0.0)
            (hs single-float 0.0)
+
+           ;; Layout
+           (req-ws        single-float 0.0)
+           (req-hs        single-float 0.0)
+           (gaps          single-float 0.0)
+           (flex-grows    single-float 0.0)
+           (layout-masks layout-mask     0)
 
            ;; Render Link
            (first-primitive-ids logical-id +null-id+)
@@ -67,7 +69,7 @@
         (setf (aref first-primitive-ids p-idx)  +null-id+)
 
         ;; Attach to parent if requested
-        (when (not (= parent +null-id+))
+        (when (not (null-id-p parent))
           (widget-add-child parent lid))
         
         lid))))
@@ -115,7 +117,7 @@
            (first-prim-id   (aref first-primitive-ids idx))
            )
       
-      (loop for cur-lid  = first-child-lid then next-lid
+      (loop for cur-lid = first-child-lid then next-lid
             while (/= cur-lid +null-id+)
 
             for cur-idx  = (slot-lookup id-map cur-lid)
@@ -151,13 +153,15 @@
         (wc-swap *widget-context* physical-idx-to-swap))
       )))
 
-(defun create-solid-widget (x y w h color &key parent)
+(defun create-solid-widget (x y w h color &key parent (gap 10.0) (flex-grow 0.0))
   (let* ((widget-id (allocate-widget :parent (or parent +null-id+)))
          (prim-id (allocate-primitive x y w h color 1  
                                       ;; :type :rectangle :color 
                                       )))
     (with-wc (id-map first-primitive-ids dirty-p
-                     xs ys ws hs)
+                     xs ys ws hs
+                     req-ws req-hs gaps
+                     flex-grows layout-masks)
         *widget-context*
       (let ((w-idx (slot-lookup id-map widget-id)))
 
@@ -166,11 +170,21 @@
         (setf (aref ys w-idx) y)
         (setf (aref ws w-idx) w)
         (setf (aref hs w-idx) h)
+
+        ;; Store requested size
+        (setf (aref req-ws w-idx)     w)
+        (setf (aref req-hs w-idx)     h)
+        (setf (aref gaps w-idx)       gap) 
+        (setf (aref flex-grows w-idx) flex-grow)
+        ;; (setf (aref layout-masks w-idx)  layout-mask) ;;  eh, add later
+        (format t "Req w: ~A h: ~A ~%" (aref req-ws w-idx)
+                (aref req-hs w-idx))
         
+
         ;; Store meta info
         (setf (aref first-primitive-ids w-idx) prim-id)
-      )
-    )))
+        )
+      )))
 
 (defun sync-widgets-to-renderer ()
   (with-wc (count xs ys ws hs first-primitive-ids dirty-p)

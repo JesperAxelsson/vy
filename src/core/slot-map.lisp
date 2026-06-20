@@ -16,6 +16,15 @@
            (optimize (speed 3) (safety 0)))
   (logand id #xFFFFFF))
 
+
+(defun format-id (id &optional (stream nil))
+  "Prints a human readable ID"
+  (if (null-id-p id)
+      (format stream "<ID NULL>")
+      (format stream "<ID ~D:~D>"
+              (id-generation id)
+              (id-index      id))))
+
 ;; TODO: We sometimes use slot-<function-name> but should we use slot-map-<function-name> instead?
 (defstruct (slot-map (:conc-name sm-))
   ;; Sparse arrays: Indexed by the 24-bit logical index

@@ -14,6 +14,7 @@
   :description "Tests for the flat SoA widget tree.")
 (in-suite widget-topology-suite)
 
+
 (test add-child-topology-test
   "Ensures that widgets are correctly linked as parents, children, and siblings."
   
@@ -31,7 +32,7 @@
         ;; --- SCENARIO 1: Adding the first child ---
         (widget-add-child parent child-1)
         
-        (let ((p-idx (slot-lookup id-map parent))
+        (let ((p-idx  (slot-lookup id-map parent))
               (c1-idx (slot-lookup id-map child-1)))
           
           (is (= child-1 (aref first-child-ids p-idx)) 
@@ -71,6 +72,38 @@
               "Child-3's prev sibling should point back to child-2")
           (is (= +null-id+ (aref next-sibling-ids c3-idx)) 
               "Child-3 should be the end of the line (+null-id+)"))))))
+
+(test add-child-via-parent-test
+  "Ensures that widgets are correctly linked as parents, children, and siblings."
+  
+  ;; Create a fresh, temporary context specifically for this test
+  (let ((*widget-context* (create-widget-context 10)))
+    
+    (let* ((parent (allocate-widget))
+           (child-1 (allocate-widget :parent parent))
+           (child-2 (allocate-widget :parent parent))
+           (child-3 (allocate-widget :parent child-1))
+           )
+
+      (with-wc (id-map parent-ids first-child-ids next-sibling-ids prev-sibling-ids
+                       ) *widget-context*
+        
+        (let ((p-idx  (slot-lookup id-map parent))
+              (c1-idx (slot-lookup id-map child-1))
+              (c2-idx (slot-lookup id-map child-2))
+              (c3-idx (slot-lookup id-map child-3))
+              )
+          
+          (is (= child-1 (aref first-child-ids p-idx)) 
+              "Parent's first-child-id should point to child-1")
+          (is (= parent (aref parent-ids c1-idx)) 
+              "Child-1's parent-id should point to Parent")
+          (is (= parent (aref parent-ids c2-idx)) 
+              "Child-2's parent-id should point to Parent")
+          (is (= child-1 (aref parent-ids c3-idx)) 
+              "Child-3's parent-id should point to Parent")
+
+          )))))
  
 
 (test remove-middle-child-test
