@@ -59,6 +59,7 @@
                 :serial t
                 :components
                 ((:file "main")
+                 (:file "test-layout")
                  (:file "test-render-context")
                  (:file "test-widget")
 

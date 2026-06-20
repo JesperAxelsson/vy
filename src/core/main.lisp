@@ -4,6 +4,14 @@
 
 (defvar *app-running* nil)
 
+(defparameter *root-widget* +null-id+)
+
+(defun update-ui-layout (window-width window-height)
+  (log:info "Update ui! ~Ax~A ~%" (float window-width) (float window-height))
+  (measure-tree *root-widget*)
+  (arrange-tree *root-widget* 0.0 0.0 (float window-width) (float window-height))
+  )
+
 ;; === Main loop ===
 
 (defparameter *stopwatch-enabled* nil)
@@ -88,6 +96,9 @@
                    (when (ui-needs-redraw window)
                      
                      (let ((render-start (get-internal-real-time)))
+                       (update-ui-layout (renderer-logical-width  renderer)
+                                         (renderer-logical-height renderer))
+
 
                        (sync-widgets-to-renderer)
                        
@@ -129,45 +140,55 @@
        (glfw:destroy window)
        (glfw:shutdown)
        (setf *app-running* nil)))))
-
-
+ 
 (defun start-app ()
   "Starts the app"
   (if *app-running* 
       (log:error "The application is already running")
       (progn 
-        (unless *render-context*
-          (setf *render-context* (vy.render-context::create-render-context)))
-        (unless *widget-context*
-          (setf *widget-context* (vy.widget::create-widget-context))
-          (create-solid-widget    0.0    0.0 200.0 200.0 #xFF0000FF)
-          (create-solid-widget 1800.0    0.0 200.0 200.0 #x00FF00FF)
-          (create-solid-widget    0.0 1400.0 200.0 200.0 #x00FF00FF)
-          (create-solid-widget 1800.0 1400.0 200.0 200.0 #x00FFFFFF)
-          (create-solid-widget 900.0   700.0 400.0 400.0 #xFFFF00FF)
-          (create-solid-widget 1000.0  800.0 200.0 200.0 #xFF00FFFF)
-          (format t "Created ~A widgets ~%" (vy.widget::wc-count *widget-context*))
-          )
+        
+        (setf *widget-context* (create-widget-context)
+              *render-context* (create-render-context))
+              
+          
+        ;: Initialize the ui engine
+        (setf *root-widget* (create-solid-widget 0.0 0.0 1800.0 600.0 (pack-color 255 128 128 255)
+                                                 :direction +dir-row+
+                                                 :flex-grow 1.0))
+        ;; (make-layout-mask *root-widget* +dir-absolute+)
+        
+        ;; (create-solid-widget    0.0 1400.0 200.0 200.0 #x00FF00FF :parent *root-widget* :flex-grow 1.0)
+        (create-solid-widget    0.0    0.0 200.0 200.0 #xFF0000FF :parent *root-widget*)
+        (create-solid-widget 1800.0 1400.0 200.0 200.0 #x00FFFFFF :parent *root-widget*)
+        ;; (create-solid-widget 900.0   700.0 400.0 400.0 #xFFFF00FF :parent *root-widget*)
+        (create-solid-widget 1000.0  800.0 200.0 200.0 #xFF00FFFF :parent *root-widget*
+                             :direction +dir-col+
+                             :flex-grow 1.0)
+          
+        (format t "Created ~A widgets ~%" (vy.widget::wc-count *widget-context*))
+
 
         (format t "~&Asking the main thread to spawn the window...~%")
         (trivial-main-thread:with-body-in-main-thread (:blocking nil)
-          (run-window-loop)))))
+          (run-window-loop))
+        ;; (run-window-loop)
+        )))
 
 (defun test-widgets ()
-  (let* (
-         (parent-1 (create-solid-widget    0.0    0.0 100.0 101.0 #xFF0000FF))
-         (parent-2 (create-solid-widget 1800.0    0.0 200.0 201.0 #x00FF00FF :parent parent-1))
-         (parent-3 (create-solid-widget    0.0 1400.0 300.0 301.0 #x00FF00FF :parent parent-1))
-         ;; ( parent-4 (create-solid-widget 1800.0 1400.0 200.0 200.0 #x00FFFFFF))
-         ;; ( parent-5 (create-solid-widget 900.0   700.0 400.0 400.0 #xFFFF00FF))
-         ;; ( parent-6 (create-solid-widget 1000.0  800.0 200.0 200.0 #xFF00FFFF))
-         )
-    ;; (declare (ignore parent-2))
+(let* (
+       (parent-1 (create-solid-widget    0.0    0.0 100.0 101.0 #xFF0000FF :direction +dir-row+))
+       (parent-2 (create-solid-widget 1800.0    0.0 200.0 201.0 #x00FF00FF :parent parent-1))
+       (parent-3 (create-solid-widget    0.0 1400.0 300.0 301.0 #x00FF00FF :parent parent-1))
+       ;; ( parent-4 (create-solid-widget 1800.0 1400.0 200.0 200.0 #x00FFFFFF))
+       ;; ( parent-5 (create-solid-widget 900.0   700.0 400.0 400.0 #xFFFF00FF))
+       ;; ( parent-6 (create-solid-widget 1000.0  800.0 200.0 200.0 #xFF00FFFF))
+       )
+  ;; (declare (ignore parent-2))
     
-    ;; (create-solid-widget    0.0 1400.0 300.0 300.0 #x00FF00FF :parent parent-1)
-    (format t "Id 1 ~A~%" (format-id parent-1))
-    (format t "Id 2 ~A child ~A~%" (format-id parent-2) (format-id parent-1))
-    (format t "Id 3 ~A child ~A~%" (format-id parent-3) (format-id parent-1))
+  ;; (create-solid-widget    0.0 1400.0 300.0 300.0 #x00FF00FF :parent parent-1)
+  (format t "Id 1 ~A~%" (format-id parent-1))
+  (format t "Id 2 ~A child ~A~%" (format-id parent-2) (format-id parent-1))
+  (format t "Id 3 ~A child ~A~%" (format-id parent-3) (format-id parent-1))
 
-    parent-1))
+  parent-1))
 

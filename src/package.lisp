@@ -14,12 +14,39 @@
            #:logical-id
            #:physical-id
            #:layout-mask
+           ;; Null
            #:+null-index+
            #:+null-id+
            #:null-id-p  
            #:null-index-p
            #:valid-id-p 
            #:valid-index-p
+           ;; Layout Byte
+           #:+dir-byte+
+           #:+justify-byte+
+           #:+align-byte+
+           
+           ;; Layout Direction
+           #:+dir-absolute+
+           #:+dir-row+
+           #:+dir-col+
+
+           ;; Layout Justify
+           #:+justify-start+  
+           #:+justify-end+    
+           #:+justify-evenly+ 
+           #:+justify-between+
+
+           ;; Layout Align
+           #:+align-start+    
+           #:+align-center+   
+           #:+align-end+      
+           #:+align-stretch+  
+
+           ;; Layout Utils
+           #:make-layout-mask
+           #:update-layout-mask
+           #:unpack-layout-mask
            ))
 
 (uiop:define-package #:vy.slot-map
@@ -96,6 +123,7 @@
         #:vy.render-context ;; For testing
         )
   (:export #:measure-tree
+           #:arrange-tree
            ))
 
 
@@ -103,6 +131,7 @@
 (uiop:define-package #:vy.core
   (:use #:cl #:alexandria #:trivia 
         #:vy.renderer #:vy.render-context #:vy.widget #:vy.layout
+        #:vy.utils
         #:vy.slot-map ;; Just for format-id, should move it to a better place
         )
   (:export #:start-app

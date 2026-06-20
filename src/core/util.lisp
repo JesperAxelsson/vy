@@ -3,10 +3,17 @@
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   ;; Puttin types here until I have a better place for them
+  
+  ;; === Types ===
+
   (deftype logical-id () '(unsigned-byte 48))
   (deftype physical-id () 'fixnum)
   (deftype layout-mask () '(unsigned-byte 16))
 
+  
+  ;; === Constant ===
+
+  ;; Null
   
   ;; The maximum 24-bit integer acts as our "Null Pointer"
   (declaim (type physical-id +null-id+)
@@ -14,6 +21,57 @@
   (defconstant +null-index+ #xFFFFFF)
   (defconstant +null-id+  #xFFFFFFFF)
 
+
+  ;; Dir
+
+  (define-constant +dir-byte+     (byte 3 0) :test 'equal)
+  (define-constant +justify-byte+ (byte 3 3) :test 'equal)
+  (define-constant +align-byte+   (byte 3 6) :test 'equal)
+
+
+  (declaim (type (unsigned-byte 3) 
+                 +dir-absolute+ +dir-row+ +dir-col+
+                 +justify-start+ +justify-end+ +justify-evenly+ +justify-between+
+                 +align-start+ +align-center+ +align-end+ +align-stretch+))
+  
+  ;; Direction
+  (defconstant +dir-absolute+    1)
+  (defconstant +dir-row+         2)
+  (defconstant +dir-col+         3)
+  
+  ;; Justify
+  (defconstant +justify-start+   1)
+  (defconstant +justify-end+     2)
+  (defconstant +justify-evenly+  3)
+  (defconstant +justify-between+ 4)
+
+  ;; Align
+  (defconstant +align-start+     1)
+  (defconstant +align-center+    2)
+  (defconstant +align-end+       3)
+  (defconstant +align-stretch+   4)
+
+
+  ;; === Utils ===
+
+  (declaim (inline make-layout-mask))
+  (defun make-layout-mask (dir justify align)
+    "Packs the layout enums into a fresh 16-bit integer."
+    (let ((mask 0))
+      (setf mask (dpb dir  +dir-byte+ mask))
+      (setf mask (dpb justify  +justify-byte+ mask))
+      (setf mask (dpb align  +align-byte+ mask))))
+
+  (defmacro update-layout-mask (place layout-byte new-value)
+    "Update bit mask byte with new value"
+    `(setf (ldb ,layout-byte ,place) ,new-value))
+  
+  (defun unpack-layout-mask (value)
+    "Unpacks the bit mask into (VALUES DIR JUSTIFY ALIGN)"
+    (values (ldb +dir-byte+     value)
+            (ldb +justify-byte+ value)
+            (ldb +align-byte+   value)))
+  
   (declaim (inline null-id-p  null-index-p
                    valid-id-p valid-index-p))
   
@@ -35,6 +93,6 @@
 
   (defun create-sym-name (format &rest symbols)
     (let ((names (mapcar #'string symbols)))
-      (intern (apply #'format nil (string-upcase format) names)))))
-
+      (intern (apply #'format nil (string-upcase format) names))))
+  )
 

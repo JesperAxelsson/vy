@@ -153,7 +153,13 @@
         (wc-swap *widget-context* physical-idx-to-swap))
       )))
 
-(defun create-solid-widget (x y w h color &key parent (gap 10.0) (flex-grow 0.0))
+(defun create-solid-widget (x y w h color 
+                            &key parent 
+                                 (gap 10.0)
+                                 (flex-grow 0.0)
+                                 (direction +dir-absolute+)
+                                 (justify   +justify-start+)
+                                 (align     +align-start+))
   (let* ((widget-id (allocate-widget :parent (or parent +null-id+)))
          (prim-id (allocate-primitive x y w h color 1  
                                       ;; :type :rectangle :color 
@@ -176,7 +182,7 @@
         (setf (aref req-hs w-idx)     h)
         (setf (aref gaps w-idx)       gap) 
         (setf (aref flex-grows w-idx) flex-grow)
-        ;; (setf (aref layout-masks w-idx)  layout-mask) ;;  eh, add later
+        (setf (aref layout-masks w-idx)  (make-layout-mask direction justify align)) ;;  eh, add later
         (format t "Req w: ~A h: ~A ~%" (aref req-ws w-idx)
                 (aref req-hs w-idx))
         
