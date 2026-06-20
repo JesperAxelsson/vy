@@ -88,6 +88,8 @@
                    (when (ui-needs-redraw window)
                      
                      (let ((render-start (get-internal-real-time)))
+
+                       (sync-widgets-to-renderer)
                        
                        (render-frame window renderer)
 
@@ -134,10 +136,18 @@
   (if *app-running* 
       (log:error "The application is already running")
       (progn 
-        (unless vy.render-context:*render-context*
-          (setf vy.render-context:*render-context* (vy.render-context::create-render-context)))
-        ;; (setf vy.render-context:*render-context* (make-instance 'vy.render-context:render-context)))
-
+        (unless *render-context*
+          (setf *render-context* (vy.render-context::create-render-context)))
+        (unless *widget-context*
+          (setf *widget-context* (vy.widget::create-widget-context))
+          (create-solid-widget    0.0    0.0 200.0 200.0 #xFF0000FF)
+          (create-solid-widget 1800.0    0.0 200.0 200.0 #x00FF00FF)
+          (create-solid-widget    0.0 1400.0 200.0 200.0 #x00FF00FF)
+          (create-solid-widget 1800.0 1400.0 200.0 200.0 #x00FFFFFF)
+          (create-solid-widget 900.0   700.0 400.0 400.0 #xFFFF00FF)
+          (create-solid-widget 1000.0  800.0 200.0 200.0 #xFF00FFFF)
+          (format t "Created ~A widgets ~%" (vy.widget::wc-count *widget-context*))
+          )
 
         (format t "~&Asking the main thread to spawn the window...~%")
         (trivial-main-thread:with-body-in-main-thread (:blocking nil)

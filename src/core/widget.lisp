@@ -151,6 +151,42 @@
         (wc-swap *widget-context* physical-idx-to-swap))
       )))
 
+(defun create-solid-widget (x y w h color &key parent)
+  (let* ((widget-id (allocate-widget :parent (or parent +null-id+)))
+         (prim-id (allocate-primitive x y w h color 1  
+                                      ;; :type :rectangle :color 
+                                      )))
+    (with-wc (id-map first-primitive-ids dirty-p
+                     xs ys ws hs)
+        *widget-context*
+      (let ((w-idx (slot-lookup id-map widget-id)))
+
+        ;; Store position 
+        (setf (aref xs w-idx) x)
+        (setf (aref ys w-idx) y)
+        (setf (aref ws w-idx) w)
+        (setf (aref hs w-idx) h)
+        
+        ;; Store meta info
+        (setf (aref first-primitive-ids w-idx) prim-id)
+      )
+    )))
+
+(defun sync-widgets-to-renderer ()
+  (with-wc (count xs ys ws hs first-primitive-ids dirty-p)
+      *widget-context*
+    (dotimes (w-idx count)
+      (when (aref dirty-p w-idx)
+        (let ((prim-id (aref first-primitive-ids w-idx)))
+          (when (/= prim-id +null-id+)
+            (update-primitive prim-id 
+                              (aref xs w-idx)
+                              (aref ys w-idx)
+                              (aref ws w-idx)
+                              (aref hs w-idx))
+            (setf (aref dirty-p w-idx) nil)
+            ))))))
+
 ;; (defmacro %define-primitive-property (prop source) 
 ;; (let ((get-name (create-sym-name "primitive-~A" prop))
 ;; (new-name (gensym "NEW-")))

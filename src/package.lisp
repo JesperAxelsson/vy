@@ -42,12 +42,15 @@
   (:use #:cl #:alexandria #:trivia #:vy.slot-map #:vy.soa #:vy.utils)
   (:export #:*render-context*
            #:render-context
+           #:create-render-context
            #:allocate-primitive
            #:deallocate-primitive
+           #:update-primitive
            #:sort-draw-list
            #:add-primitive
            #:clear-all-primitives
            #:pick-primitives
+           #:pack-color
            ))
 
 (uiop:define-package #:vy.renderer
@@ -69,16 +72,20 @@
 
 
 (uiop:define-package #:vy.widget
-  (:use #:cl #:alexandria #:trivia #:vy.slot-map #:vy.render-context #:vy.soa #:vy.utils)
+  (:use #:cl #:alexandria #:trivia #:vy.slot-map #:vy.render-context #:vy.soa #:vy.utils )
   (:export #:*widget-context*
+           #:create-widget-context
            #:allocate-widget 
            #:widget-remove 
-           #:widget-add-child)
+           #:widget-add-child
+           #:sync-widgets-to-renderer
+           #:create-solid-widget)
   )
 
 
 (uiop:define-package #:vy.core
-  (:use #:cl #:alexandria #:trivia #:vy.renderer)
+  (:use #:cl #:alexandria #:trivia 
+        #:vy.renderer #:vy.render-context #:vy.widget)
   (:export #:start-app))
 
 (trivial-package-local-nicknames:add-package-local-nickname
@@ -92,3 +99,4 @@
 
 (trivial-package-local-nicknames:add-package-local-nickname
  :cairo :cl-cairo2               :vy.core)
+

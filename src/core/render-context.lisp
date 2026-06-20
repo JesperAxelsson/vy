@@ -74,6 +74,21 @@
           (ash b  8)
           a))
 
+(defun update-primitive (pid x y w h &optional (ctx *render-context*))
+  (with-rc (xs ys ws hs colors draw-list dirty-z-p id-map)
+      ctx
+    
+    (let* ((p-idx (slot-lookup id-map pid)))
+
+      ;; Fill in the raw geometry data
+      (setf (aref xs p-idx) x)
+      (setf (aref ys p-idx) y)
+      (setf (aref ws p-idx) w)
+      (setf (aref hs p-idx) h)
+      
+      (setf dirty-z-p t)
+      )))
+
 
 (defun add-primitive (x y w h &optional (color nil) (ctx *render-context*))
   (let* ((*render-context* ctx)
