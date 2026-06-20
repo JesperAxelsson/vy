@@ -4,7 +4,6 @@
 
 (defvar *app-running* nil)
 
-(defparameter *root-widget* +null-id+)
 
 (defun update-ui-layout (window-width window-height)
   (log:info "Update ui! ~Ax~A ~%" (float window-width) (float window-height))

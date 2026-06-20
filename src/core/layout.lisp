@@ -154,8 +154,7 @@
       (when (null-id-p (aref first-child-ids p-idx))
         (return-from arrange-tree))
 
-      (multiple-value-bind (dir ;; justify align
-                            )
+      (multiple-value-bind (dir justify align)
           (unpack-layout-mask (aref layout-masks p-idx))
 
         (ecase dir
@@ -178,11 +177,13 @@
 
           (#.+dir-row+
            (layout-direction p-idx t 
+                             justify align
                              actual-x actual-y actual-w actual-h
                              gaps flex-grows req-ws req-hs))
                 
           (#.+dir-col+
            (layout-direction p-idx nil
+                             justify align
                              actual-x actual-y actual-w actual-h
                              gaps flex-grows req-ws req-hs)
            )
@@ -193,35 +194,57 @@
 
 ;; If we need some more speed we can use main-axis and cross-axis
 ;; and get rid of the if statements.
-(defun layout-direction (p-idx is-row-p
+(defun layout-direction (p-idx is-row-p justify-val align-val
                          actual-x actual-y actual-w actual-h 
                          gaps flex-grows req-ws req-hs)
   (let* ((parent-gap (aref gaps p-idx))
          (actual-main (if is-row-p actual-w actual-h))
+         (actual-cross (if is-row-p actual-h actual-w))
          (req-mains (if is-row-p req-ws req-hs))
+         (req-crosses (if is-row-p req-hs req-ws))
 
          (left-over (max 0.0f0 (- actual-main (aref req-mains p-idx))))
          (total-flex 0.0f0)
         
          (cursor (if is-row-p actual-x actual-y)))
               
+             (cond
+               ;; Add #. reader macro later...
+               ((= justify-val +justify-end+)    (incf cursor left-over))
+               ;; Eh, compiler is acting up again :(
+               ;; ((= justify-val +justify-center+) (incf cursor (/ left-over 2.0f0)))
+               )
+    
     ;; Pass 1: Sum up all the flex-grow values of the children 
     (do-children (c-lid c-idx p-idx)
       (incf total-flex (aref flex-grows c-idx)))
              
     ;; Pass 2: Place the children
     (do-children (c-lid c-idx p-idx)
-      (let* ((c-req-m (aref req-mains  c-idx))
-             (c-flex  (aref flex-grows c-idx))
+      (let* ((c-req-m (aref req-mains   c-idx))
+             (c-req-c (aref req-crosses c-idx))
+             (c-flex  (aref flex-grows  c-idx))
                       
              (flex-bonus (if (plusp total-flex)
                              (* left-over (/ c-flex total-flex))
                              0.0f0))
-             (final-main (+ c-req-m flex-bonus)))
+             (final-main (+ c-req-m flex-bonus))
+             
+             ;; --- Align Logic ---
+             (final-cross (if (= align-val +align-stretch+)
+                              actual-cross
+                              c-req-c))
+             (cross-offset (cond 
+                             ((= align-val +align-end+)    (- actual-cross final-cross))
+                             ((= align-val +align-center+) (/  (- actual-cross final-cross) 2.0f0))
+                             (t 0.0f0)))
 
+             (cross-pos (+ (if is-row-p actual-y actual-x) cross-offset)))
+
+        ;; Route output
         (if is-row-p 
-            (arrange-tree c-lid cursor   actual-y final-main actual-h)
-            (arrange-tree c-lid actual-x cursor   actual-h   final-main)
+            (arrange-tree c-lid cursor    cross-pos final-main  final-cross)
+            (arrange-tree c-lid cross-pos cursor    final-cross final-main)
             )
 
         (incf cursor (+ final-main parent-gap))

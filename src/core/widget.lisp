@@ -2,7 +2,7 @@
 
 ;; Use defvar in the release later. Maybe...
 (defvar *widget-context* nil)
-
+(defvar *root-widget* +null-id+)
 
 (define-soa widget-context
   :prefix wc
@@ -206,6 +206,17 @@
                               (aref hs w-idx))
             (setf (aref dirty-p w-idx) nil)
             ))))))
+
+
+(defun clear-ui ()
+  "Wipes all widgets from the screen except the root canvas"
+  (with-wc (id-map dirty-p first-child-ids) *widget-context*
+    (when-let ((r-idx (slot-lookup id-map *root-widget*)))
+      (loop for child-id = (aref first-child-ids r-idx)
+            while (/= child-id +null-id+)
+            do (widget-remove child-id))
+      
+      (setf (aref dirty-p r-idx) t))))
 
 ;; (defmacro %define-primitive-property (prop source) 
 ;; (let ((get-name (create-sym-name "primitive-~A" prop))

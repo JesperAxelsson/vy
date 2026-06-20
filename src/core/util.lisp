@@ -41,9 +41,10 @@
   
   ;; Justify
   (defconstant +justify-start+   1)
-  (defconstant +justify-end+     2)
-  (defconstant +justify-evenly+  3)
-  (defconstant +justify-between+ 4)
+  (defconstant +justify-center+  2)
+  (defconstant +justify-end+     3)
+  (defconstant +justify-evenly+  4)
+  (defconstant +justify-between+ 5)
 
   ;; Align
   (defconstant +align-start+     1)

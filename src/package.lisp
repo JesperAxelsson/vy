@@ -109,11 +109,13 @@
 (uiop:define-package #:vy.widget
   (:use #:cl #:alexandria #:trivia #:vy.slot-map #:vy.render-context #:vy.soa #:vy.utils)
   (:export #:*widget-context*
+           #:*root-widget
            #:create-widget-context
            #:allocate-widget 
            #:widget-remove 
            #:widget-add-child
            #:sync-widgets-to-renderer
+           #:clear-ui
            #:create-solid-widget
            #:with-wc)
   )
