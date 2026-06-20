@@ -105,9 +105,9 @@
 
 (defun test-tree-layout ()
   (let* ((*widget-context* (create-widget-context))
-        (*render-context* (create-render-context))
-        (node-id (vy.core:test-widgets))
-        )
+         (*render-context* (create-render-context))
+         (node-id (vy.core:test-widgets))
+         )
     (vy.layout:measure-tree node-id)
     (vy.layout:arrange-tree node-id 0.0 0.0 510.0 301.0)))
 
@@ -116,11 +116,11 @@
   (declare (type logical-id node-id)
            (type single-float actual-x actual-y actual-w actual-h))
 
-  (with-wc (id-map
-            first-child-ids next-sibling-ids prev-sibling-ids
-            xs ys ws hs 
-            req-ws req-hs gaps flex-grows
-            layout-masks)
+  (with-wc (id-map dirty-p
+                   first-child-ids next-sibling-ids prev-sibling-ids
+                   xs ys ws hs 
+                   req-ws req-hs gaps flex-grows
+                   layout-masks)
       *widget-context*
    
     (let ((p-idx (slot-lookup id-map node-id)))
@@ -130,11 +130,25 @@
 
       (format t "Arrange parent: ~A~%" (format-id node-id))
       
-      ;; Set the actual coordinates
-      (setf (aref xs p-idx) actual-x
-            (aref ys p-idx) actual-y
-            (aref ws p-idx) actual-w
-            (aref hs p-idx) actual-h)
+      ;; Fetch the old geometry
+      (let ((old-x (aref xs p-idx))
+            (old-y (aref ys p-idx))
+            (old-w (aref ws p-idx))
+            (old-h (aref hs p-idx)))
+                      
+        ;; Only write and mark dirty if something ACTUALLY changed
+        (unless (and (= old-x actual-x)
+                     (= old-y actual-y)
+                     (= old-w actual-w)
+                     (= old-h actual-h))
+                                  
+          (setf (aref xs p-idx) actual-x
+                (aref ys p-idx) actual-y
+                (aref ws p-idx) actual-w
+                (aref hs p-idx) actual-h
+                
+                ;; Tell the sync loop to push this to the GPU.
+                (aref dirty-p p-idx) t)))
 
       ;; Check if I have no children, stop here.
       (when (null-id-p (aref first-child-ids p-idx))
@@ -183,13 +197,13 @@
                          actual-x actual-y actual-w actual-h 
                          gaps flex-grows req-ws req-hs)
   (let* ((parent-gap (aref gaps p-idx))
-        (actual-main (if is-row-p actual-w actual-h))
-        (req-mains (if is-row-p req-ws req-hs))
+         (actual-main (if is-row-p actual-w actual-h))
+         (req-mains (if is-row-p req-ws req-hs))
 
-        (left-over (max 0.0f0 (- actual-main (aref req-mains p-idx))))
-        (total-flex 0.0f0)
+         (left-over (max 0.0f0 (- actual-main (aref req-mains p-idx))))
+         (total-flex 0.0f0)
         
-        (cursor (if is-row-p actual-x actual-y)))
+         (cursor (if is-row-p actual-x actual-y)))
               
     ;; Pass 1: Sum up all the flex-grow values of the children 
     (do-children (c-lid c-idx p-idx)
