@@ -28,7 +28,7 @@
            #:make-initialized-slot-map
            #:slot-allocate
            #:slot-remove-and-swap
-           #:slot-deallocate
+           ;; #:slot-deallocate ;; I think only slot-remove-and-swap is needed
            #:slot-lookup
            ))
 

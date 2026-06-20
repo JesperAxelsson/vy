@@ -25,7 +25,7 @@
   ;; Dense array: Index by raw physical index (Matches SoA memory layout)
   (logical-ids      (make-array 256 :element-type 'logical-id         :initial-element +null-id+))
 
-  (first-free   0 :type fixnum)
+  (first-free   0 :type physical-id)
   (active-count 0 :type fixnum))
 
 (defun init-slot-map (sm)
@@ -45,14 +45,14 @@
   "Claims an ID and maps it to a physical index"
   (ensure-sm-capacity sm)
 
-  (let* ((lid (sm-first-free sm))
-         (packed-id (pack-id lid (aref (sm-generations sm) lid))))
+  (let* ((idx (sm-first-free sm))
+         (packed-id (pack-id idx (aref (sm-generations sm) idx))))
     ;; Pop of the list
     (setf (sm-first-free sm) 
-          (aref (sm-physical-indices sm) lid))
+          (aref (sm-physical-indices sm) idx))
 
     ;; Point this slot to the physical index
-    (setf (aref (sm-physical-indices sm) lid) physical-index)
+    (setf (aref (sm-physical-indices sm) idx) physical-index)
     (setf (aref (sm-logical-ids sm) physical-index) packed-id)
 
     (incf (sm-active-count sm))
@@ -66,14 +66,14 @@
          (p-idx (aref (sm-physical-indices sm) l-idx))
          (tail-p-idx (1- (sm-active-count sm))))
     
-    (slot-deallocate sm logical-id) 
+    (%slot-deallocate sm logical-id) 
     
     ;; If we are not deleting the last id
     (when (< p-idx tail-p-idx)
       (let* ((moving-lid (aref (sm-logical-ids sm) tail-p-idx))
              (moving-l-idx (id-index moving-lid)))
 
-        ;; Move the tail ID intot the deleted slot in our dense array
+        ;; Move the tail ID into the deleted slot in our dense array
         (setf (aref (sm-logical-ids sm) p-idx) moving-lid)
 
         ;; Tell the sparse array where the moving widgets new memory address is
@@ -83,7 +83,7 @@
     p-idx))
 
 ;;TODO: Break out the validation to a separate function?
-(defun slot-deallocate (sm logical-id)
+(defun %slot-deallocate (sm logical-id)
   "Kills the ID by incrementing its generation, and adds it back to the free pool.
 Returns t if the ID were active, otherwise nil"
   (declare (type logical-id logical-id))
@@ -140,7 +140,7 @@ No generation is checked, and we don't know if it is dead or alive."
            )
 
       ;; Setup the next part of the free list
-      (loop for i from old-cap below (1- new-cap)
+      (loop for i from (1- old-cap) below (1- new-cap)
             do (setf (aref new-phys i) (1+ i)))
       
       (replace new-gens (sm-generations      sm))
@@ -152,7 +152,8 @@ No generation is checked, and we don't know if it is dead or alive."
 
       (setf (sm-generations      sm) new-gens
             (sm-physical-indices sm) new-phys
-            (sm-logical-ids      sm) new-phys
+            (sm-logical-ids      sm) new-logi
 
             ;; First free item is where old array ends. (The previous +null-index+ marker)
-            (sm-first-free sm)       old-cap))))
+            (sm-first-free sm)       old-cap))
+    ))

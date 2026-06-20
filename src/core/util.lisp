@@ -2,13 +2,15 @@
 
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  ;; The maximum 24-bit integer acts as our "Null Pointer"
-  (defconstant +null-index+ #xFFFFFF)
-  (defconstant +null-id+  #xFFFFFFFF)
-
   ;; Puttin types here until I have a better place for them
   (deftype logical-id () '(unsigned-byte 48))
   (deftype physical-id () 'fixnum)
+  
+  ;; The maximum 24-bit integer acts as our "Null Pointer"
+  (declaim (type physical-id +null-id+)
+           (type logical-id +null-index+))
+  (defconstant +null-index+ #xFFFFFF)
+  (defconstant +null-id+  #xFFFFFFFF)
 
   (defun create-sym-name (format &rest symbols)
     (let ((names (mapcar #'string symbols)))

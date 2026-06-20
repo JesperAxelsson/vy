@@ -17,11 +17,6 @@
            ;; Draw ordering
            (draw-list   non-negative-fixnum  0)
            (z-levels    fixnum               0)
-           
-           ;; Reverse lookup of Physical index to logical id
-           ;; TODO: Ask if this should not be in the slot map?
-           ;;       It should not, lets fix when we are done with widget
-           (logical-ids fixnum               0)
            ))
 
 
@@ -40,10 +35,7 @@
     (setf (aref (rc-colors ctx) p-idx) color)
     (setf (aref (rc-z-levels ctx) p-idx) z-level)
  
-
-    (setf (aref (rc-logical-ids ctx) p-idx) new-logical-id)
-    (setf (aref (rc-draw-list ctx)   p-idx) p-idx)
-    
+    (setf (aref (rc-draw-list ctx) p-idx) p-idx)
     (setf (rc-dirty-z-p ctx) t)
     
     ;; Commit our new primitive
@@ -56,22 +48,11 @@
 (defun deallocate-primitive (logical-id &optional (ctx *render-context*))
   "Deletes a primitive safely."
   (when-let ((p-idx (slot-lookup (rc-id-map ctx) logical-id)))
-    (let* ((last-idx (1- (rc-count ctx)))
-           (is-last-item-p (= p-idx last-idx)))
+    ;; Fix the reverse-link before we swap
+    (slot-remove-and-swap (rc-id-map ctx) logical-id)
+    (rc-swap ctx p-idx)
       
-      ;; Free the slot
-      (slot-deallocate (rc-id-map ctx) logical-id)
-
-      ;; Fix the reverse-link before we swap
-      (unless is-last-item-p
-        (let ((last-logical-id (aref (rc-logical-ids ctx) last-idx)))
-          (slot-move (rc-id-map ctx)
-                     last-logical-id p-idx)
-          ))
-
-      (rc-swap ctx p-idx)
-      
-      (setf (rc-dirty-z-p ctx) t))))
+    (setf (rc-dirty-z-p ctx) t)))
 
 (defun sort-draw-list (&optional (ctx *render-context*))
   (when (rc-dirty-z-p ctx)
