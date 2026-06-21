@@ -22,14 +22,10 @@
     ;; Consider using when-let to skip widget with from a bad generation
     (let ((p-idx (slot-lookup id-map node-id)))
       (when (null p-idx) 
-        (format t "Got the wrong generation!")
+        (log:error "Got the wrong generation!")
         (return-from measure-tree)) ;; Generational safety
 
-      (format t "Got parent: ~A~%" (format-id node-id))
-      
-      
-      (multiple-value-bind (dir ;; justify align
-                            )
+      (multiple-value-bind (dir)
           (unpack-layout-mask (aref layout-masks p-idx))
 
         (let ((child-count 0)
@@ -49,7 +45,6 @@
                  (incf req-width c-w)
                  (setf req-height (max req-height c-h))
                  (when (plusp child-count)
-                   (format t "Add gap! ~A~%" gap)
                    (incf req-width gap)))
                 
                 (#.+dir-col+
@@ -72,9 +67,7 @@
                 (final-height (if (plusp child-count) req-height (aref req-hs p-idx))))
 
             (setf (aref req-ws p-idx) final-width
-                  (aref req-hs p-idx) final-height)
-    
-            (format t "Done parent: ~A ~A ~Ax~A~%" (format-id node-id) child-count final-width final-height))
+                  (aref req-hs p-idx) final-height))
           )))))
 
 (defun test-tree-layout ()
@@ -99,11 +92,9 @@
    
     (let ((p-idx (slot-lookup id-map node-id)))
       (when (null p-idx) 
-        (format t "Got the wrong generation in arrange-tree!")
+        (log:error "Got the wrong generation in arrange-tree!")
         (return-from arrange-tree)) ;; Generational safety
 
-      (format t "Arrange parent: ~A~%" (format-id node-id))
-      
       ;; Fetch the old geometry
       (let ((old-x (aref xs p-idx))
             (old-y (aref ys p-idx))
