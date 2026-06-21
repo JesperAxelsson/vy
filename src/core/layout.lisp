@@ -1,32 +1,6 @@
 (in-package #:vy.layout)
 
 
-(defmacro do-children ((child-id c-idx p-idx) &body body)
-  "Iterates over all children of a parent."
-  `(with-wc (id-map first-child-ids next-sibling-ids)
-       *widget-context*
-     (loop for ,child-id = (aref first-child-ids ,p-idx)
-           then (aref next-sibling-ids (slot-lookup id-map ,child-id))
-           while (not (null-id-p ,child-id))
-
-           for ,c-idx = (slot-lookup id-map ,child-id)
-           do (progn ,@body)
-           )
-     ))
-
-(defmacro do-children-reverse ((child-id c-idx p-idx) &body body)
-  "Iterates over all children of a parent."
-  `(with-wc (id-map last-child-ids prev-sibling-ids)
-       *widget-context*
-     (loop for ,child-id = (aref first-child-ids ,p-idx)
-           then (aref next-sibling-ids (slot-lookup id-map ,child-id))
-           while (not (null-id-p ,child-id))
-
-           for ,c-idx = (slot-lookup id-map ,child-id)
-           do (progn ,@body)
-           )
-     ))
-
 
 
 (defun test-tree ()

@@ -8,6 +8,7 @@
 ;; For release
 ;; (declaim (optimize (speed 3) (debug 0) (safety 0)))
 
+;; Has constants and small utility functions as well as type definitions
 (uiop:define-package #:vy.utils
   (:use #:cl #:alexandria #:trivia)
   (:export #:create-sym-name
@@ -47,8 +48,16 @@
            #:make-layout-mask
            #:update-layout-mask
            #:unpack-layout-mask
+
+           ;; Interaction
+           #:state-mask
+           #:+state-hover+  
+           #:+state-pressed+
+           #:+state-focused+
+
            ))
 
+;; Keeps track of logical<->physical ids
 (uiop:define-package #:vy.slot-map
   (:use #:cl #:vy.utils)
   (:export #:slot-map
@@ -67,12 +76,15 @@
            #:format-id
            ))
 
+;; Structure Of Array Macro
 (uiop:define-package #:vy.soa
   (:use #:cl #:alexandria #:trivia #:vy.utils)
   (:export :define-soa)
   )
 
 
+;; Has all the primitive rectangles and texts etc that should be rendered.
+;; Uses slot-map for ID and SoA macro.
 (uiop:define-package #:vy.render-context
   (:use #:cl #:alexandria #:trivia #:vy.slot-map #:vy.soa #:vy.utils)
   (:export #:*render-context*
@@ -106,20 +118,25 @@
            #:cairo-renderer))
 
 
+;; Keeps track of all the widgets. Has a reference to the first primitive
+;; Uses slot-map for ID and SoA macro.
 (uiop:define-package #:vy.widget
   (:use #:cl #:alexandria #:trivia #:vy.slot-map #:vy.render-context #:vy.soa #:vy.utils)
   (:export #:*widget-context*
-           #:*root-widget
            #:create-widget-context
            #:allocate-widget 
            #:widget-remove 
            #:widget-add-child
            #:sync-widgets-to-renderer
-           #:clear-ui
            #:create-solid-widget
-           #:with-wc)
+           #:with-wc
+           #:do-children
+           #:do-children-reverse
+           )
   )
 
+
+;; Measure and arranging, using a simple flex box algorithm
 (uiop:define-package #:vy.layout
   (:use #:cl #:alexandria #:trivia #:vy.slot-map #:vy.widget #:vy.utils
         #:vy.render-context ;; For testing
@@ -129,7 +146,7 @@
            ))
 
 
-
+;; Dump site of the other stuff
 (uiop:define-package #:vy.core
   (:use #:cl #:alexandria #:trivia 
         #:vy.renderer #:vy.render-context #:vy.widget #:vy.layout
@@ -137,7 +154,9 @@
         #:vy.slot-map ;; Just for format-id, should move it to a better place
         )
   (:export #:start-app
-           #:test-widgets))
+           #:test-widgets
+           #:clear-ui
+           #:*root-widget*))
 
 (trivial-package-local-nicknames:add-package-local-nickname :glfw  :org.shirakumo.fraf.glfw :vy.core)
 (trivial-package-local-nicknames:add-package-local-nickname :bt    :bordeaux-threads        :vy.core)

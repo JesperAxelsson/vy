@@ -6,11 +6,11 @@
   
   ;; === Types ===
 
-  (deftype logical-id () '(unsigned-byte 48))
-  (deftype physical-id () 'fixnum)
-  (deftype layout-mask () '(unsigned-byte 16))
+  (deftype logical-id   () '(unsigned-byte 48))
+  (deftype physical-id  () 'fixnum)
+  (deftype layout-mask  () '(unsigned-byte 16))
+  (deftype state-mask   () '(unsigned-byte  8))
 
-  
   ;; === Constant ===
 
   ;; Null
@@ -22,8 +22,7 @@
   (defconstant +null-id+  #xFFFFFFFF)
 
 
-  ;; Dir
-
+  ;; Byte offsets
   (define-constant +dir-byte+     (byte 3 0) :test 'equal)
   (define-constant +justify-byte+ (byte 3 3) :test 'equal)
   (define-constant +align-byte+   (byte 3 6) :test 'equal)
@@ -51,6 +50,13 @@
   (defconstant +align-center+    2)
   (defconstant +align-end+       3)
   (defconstant +align-stretch+   4)
+
+
+  ;; Widget states
+  (defconstant +state-hover+   #b0001)
+  (defconstant +state-pressed+ #b0010)
+  (defconstant +state-focused+ #b0100)
+  (defconstant +state-active+  #b1000)
 
 
   ;; === Utils ===

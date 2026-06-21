@@ -4,6 +4,8 @@
 
 (defvar *app-running* nil)
 
+(defvar *root-widget* +null-id+)
+
 
 (defun update-ui-layout (window-width window-height)
   (log:info "Update ui! ~Ax~A ~%" (float window-width) (float window-height))
@@ -190,4 +192,23 @@
   (format t "Id 3 ~A child ~A~%" (format-id parent-3) (format-id parent-1))
 
   parent-1))
+
+
+(defun clear-ui ()
+  "Wipes all widgets from the screen except the root canvas"
+  (with-wc (id-map dirty-p first-child-ids) *widget-context*
+    (when-let ((r-idx (slot-lookup id-map *root-widget*)))
+      (setf (aref dirty-p r-idx) t)
+      (format t "Dood")
+
+      (loop for child-id = (aref first-child-ids r-idx)
+            while (/= child-id +null-id+)
+            do (widget-remove child-id))
+      )))
+
+
+(defun print-state ()
+  (format t "Widgets: ~A | Primitives: ~A~%" 
+          (vy.widget::wc-count *widget-context*)
+          (vy.render-context::rc-count *render-context*)))
 

@@ -2,7 +2,6 @@
 
 ;; Use defvar in the release later. Maybe...
 (defvar *widget-context* nil)
-(defvar *root-widget* +null-id+)
 
 (define-soa widget-context
   :prefix wc
@@ -12,9 +11,9 @@
             (root-id logical-id 0))
 
   :arrays (;; Core Identity
-           (types   keyword :none)
-           (states  (unsigned-byte 32) 0)
-           (dirty-p boolean t)
+           (types   keyword    :none)
+           (states  state-mask 0)
+           (dirty-p boolean    t)
 
            ;; Topology (widget graph)
            (parent-ids       logical-id +null-id+)
@@ -208,15 +207,83 @@
             ))))))
 
 
-(defun clear-ui ()
-  "Wipes all widgets from the screen except the root canvas"
-  (with-wc (id-map dirty-p first-child-ids) *widget-context*
-    (when-let ((r-idx (slot-lookup id-map *root-widget*)))
-      (loop for child-id = (aref first-child-ids r-idx)
-            while (/= child-id +null-id+)
-            do (widget-remove child-id))
-      
-      (setf (aref dirty-p r-idx) t))))
+
+(defmacro do-children ((child-id c-idx p-idx) &body body)
+  "Iterates over all children of a parent."
+  `(with-wc (id-map first-child-ids next-sibling-ids)
+       *widget-context*
+     (loop for ,child-id = (aref first-child-ids ,p-idx)
+           then (aref next-sibling-ids (slot-lookup id-map ,child-id))
+           while (not (null-id-p ,child-id))
+
+           for ,c-idx = (slot-lookup id-map ,child-id)
+           do (progn ,@body)
+           )
+     ))
+
+(defmacro do-children-reverse ((child-id c-idx p-idx) &body body)
+  "Iterates over all children of a parent."
+  `(with-wc (id-map last-child-ids prev-sibling-ids)
+       *widget-context*
+     (loop for ,child-id = (aref last-child-ids ,p-idx)
+           then (aref prev-sibling-ids (slot-lookup id-map ,child-id))
+           while (not (null-id-p ,child-id))
+
+           for ,c-idx = (slot-lookup id-map ,child-id)
+           do (progn ,@body)
+           )
+     ))
+
+
+(defun point-in-rect (mx my x y w h)
+  (declare (type single-float mx my x y w h))
+  (and (>= mx x) 
+       (<= mx (+ x w))
+       (>= my y) 
+       (<= my (+ y h))))
+
+(defun hit-test-tree (node-id mx my m-down-p)
+  "Find widget under the cursor in reverse order"
+  (declare (type logical-id node-id)
+           (type single-float mx my))
+  
+  (with-wc (id-map states dirty-p xs ys ws hs) *widget-context*
+    (let ((p-idx (slot-lookup id-map node-id)))
+      (when (null p-idx) (return-from hit-test-tree nil))
+
+      (let* ((child-consumed nil)
+             (x (aref xs p-idx)) 
+             (y (aref ys p-idx))
+             (w (aref ws p-idx)) 
+             (h (aref hs p-idx))
+             (inside-p (point-in-rect mx my x y w h)))
+
+        ;; Only check children if the mouse is inside the parents boundaries
+        (when inside-p
+          (do-children-reverse (c-lid c-idx p-idx)
+            (unless child-consumed
+              (setf child-consumed (hit-test-tree c-lid mx my m-down-p)))))
+
+        ;; Update widget state
+        (let ((old-state (aref states p-idx)))
+          
+          (if (and inside-p (not child-consumed))
+              ;; WE are the target ONLY if we are inside AND no child stole the event
+              (let ((new-state +state-hover+))
+                (setf new-state (logior new-state +state-hover+))
+                (when m-down-p
+                  (setf new-state (logior new-state +state-pressed+)))
+              
+                (unless (= old-state new-state)
+                  (setf (aref states p-idx) new-state)
+                  (setf (aref dirty-p p-idx) t)))
+              ;; Otherwise the mouse is outside or a child stole it
+              (unless (= old-state 0)
+                (setf (aref states p-idx) 0)
+                (setf (aref dirty-p p-idx) t))
+              ))
+
+        inside-p))))
 
 ;; (defmacro %define-primitive-property (prop source) 
 ;; (let ((get-name (create-sym-name "primitive-~A" prop))
