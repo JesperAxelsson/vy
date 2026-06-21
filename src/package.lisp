@@ -55,6 +55,8 @@
            #:+state-pressed+
            #:+state-focused+
 
+           #:*stopwatch-enabled*
+           #:with-stopwatch
            ))
 
 ;; Keeps track of logical<->physical ids
@@ -132,6 +134,7 @@
            #:with-wc
            #:do-children
            #:do-children-reverse
+           #:hit-test-tree
            )
   )
 
@@ -145,6 +148,21 @@
            #:arrange-tree
            ))
 
+;; Dump site of the other stuff
+(uiop:define-package #:vy.engine
+  (:use #:cl #:alexandria #:trivia 
+        #:vy.renderer #:vy.render-context #:vy.widget #:vy.layout
+        #:vy.utils
+        #:vy.slot-map ;; Just for format-id, should move it to a better place
+        )
+  (:export #:*engine*
+           #:start-engine)
+  )
+
+(trivial-package-local-nicknames:add-package-local-nickname :glfw  :org.shirakumo.fraf.glfw :vy.engine)
+(trivial-package-local-nicknames:add-package-local-nickname :bt    :bordeaux-threads        :vy.engine)
+(trivial-package-local-nicknames:add-package-local-nickname :gl    :cl-opengl               :vy.engine)
+
 
 ;; Dump site of the other stuff
 (uiop:define-package #:vy.core
@@ -152,6 +170,7 @@
         #:vy.renderer #:vy.render-context #:vy.widget #:vy.layout
         #:vy.utils
         #:vy.slot-map ;; Just for format-id, should move it to a better place
+        #:vy.engine
         )
   (:export #:start-app
            #:test-widgets

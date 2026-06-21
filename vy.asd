@@ -42,6 +42,8 @@
                              ;; ?
                              (:file "core/window")
 
+                             (:file "core/engine")
+
                              (:file "core/main")
 
                              (:file "renderers/cairo/cairo")

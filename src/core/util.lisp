@@ -103,3 +103,20 @@
       (intern (apply #'format nil (string-upcase format) names))))
   )
 
+
+;; === Stopwatch ===
+
+(defparameter *stopwatch-enabled* nil)
+
+(defmacro with-stopwatch (name &body body)
+  (with-gensyms (start end)
+    `(if *stopwatch-enabled* 
+         (let ((,start (get-internal-real-time)))
+           (multiple-value-prog1 (progn ,@body)
+             (let* ((,end (get-internal-real-time))
+                    (ms (* 1000.0 (/ (float (- ,end ,start)) internal-time-units-per-second))))
+               (log:info "~A took ~,2F ms" ,name ms))))
+         (multiple-value-prog1 (progn ,@body)))))
+
+
+
