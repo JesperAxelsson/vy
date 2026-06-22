@@ -22,7 +22,6 @@
     ;; Consider using when-let to skip widget with from a bad generation
     (let ((p-idx (slot-lookup id-map node-id)))
       (when (null p-idx) 
-        (log:error "Got the wrong generation!")
         (return-from measure-tree)) ;; Generational safety
 
       (multiple-value-bind (dir)

@@ -91,6 +91,8 @@
 (defun run-window-loop (engine)
   "Run the window loop, must run on the main thread for mac os."
 
+  ;; (glfw:init)
+
   (let ((window (engine-window engine))
         (renderer (engine-renderer engine))
         (frame-start (get-internal-real-time))
@@ -99,8 +101,12 @@
     (log:info "Renderer and window setup")
     (unwind-protect-case ()
         (progn 
+
           (gl:clear-color 0.39 0.58 0.93 1.0)
           (setf (glfw:swap-interval window) 1)
+
+          ;; Mark engine as started
+          (setf (engine-running-p engine) t)
 
           ;; Event loop
           (loop until (or (not (engine-running-p engine))
@@ -144,29 +150,57 @@
   "Bootstraps the engine, arenas and window then hands off the to the main thread to keep the repl responsive."
   (if *engine* (log:error "The engine is already running!")
       (progn 
-        (log:info "Starting Engine...")
-        (glfw:init)
-
-        (setf *widget-context* (create-widget-context)
-              *render-context* (create-render-context))
-              
+        (flet ((engine-bootstrap-and-run ()
+                 (log:info "Starting Engine...")
+                 
+                 ;; Init GLFW
+                 (glfw:init)
         
-        (let ((window (make-instance 'vy-window :width width :height height :title title))
-              (renderer (make-instance 'vy.renderer::cairo-renderer :width width :height height))
-              )
+                 (setf *widget-context* (create-widget-context)
+                       *render-context* (create-render-context)
+                       )
+              
+                 (let ((window (make-instance 'vy-window :width width :height height :title title))
+                       (renderer (make-instance 'vy.renderer::cairo-renderer :width width :height height))
+                       (*component-registry* (make-instance 'component-registry))
+                       )
 
-          (setf *engine* (make-instance 'vy-engine :window window :renderer renderer ))
+                   (setf *engine* (make-instance 'vy-engine :window window :renderer renderer ))
 
-          (setf (engine-root *engine*)
-                (create-solid-widget 0.0 0.0 (float width) (float height) (pack-color 12 12 12 255)
-                                     :direction +dir-row+
-                                     :flex-grow 1.0))
+                   (setf (engine-root *engine*)
+                         (create-solid-widget 0.0 0.0 (float width) (float height) (pack-color 12 12 12 255)
+                                              :direction +dir-row+
+                                              :flex-grow 1.0))
 
-          (when on-init
-            (funcall on-init (engine-root *engine*)))
+                   (when on-init
+                     (funcall on-init (engine-root *engine*)))
+                   
+                   (run-window-loop *engine*)
+                   ))) 
           
           (if use-main-thread
               (trivial-main-thread:with-body-in-main-thread (:blocking nil)
-                (run-window-loop *engine*))
-              (run-window-loop *engine*)))
+                (engine-bootstrap-and-run))
+              (engine-bootstrap-and-run)))
         )))
+
+
+
+(defun clear-ui (engine)
+  "Wipes all widgets from the screen except the root canvas"
+  (with-wc (id-map dirty-p first-child-ids) *widget-context*
+    (when-let ((r-idx (slot-lookup id-map (engine-root engine))))
+      (setf (aref dirty-p r-idx) t)
+      (format t "Dood")
+
+      (loop for child-id = (aref first-child-ids r-idx)
+            while (/= child-id +null-id+)
+            do (widget-remove child-id))
+      )))
+
+
+(defun print-state ()
+  (format t "Widgets: ~A | Primitives: ~A~%" 
+          (vy.widget::wc-count *widget-context*)
+          (vy.render-context::rc-count *render-context*)))
+

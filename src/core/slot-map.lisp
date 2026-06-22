@@ -166,3 +166,29 @@ No generation is checked, and we don't know if it is dead or alive."
             ;; First free item is where old array ends. (The previous +null-index+ marker)
             (sm-first-free sm)       old-cap))
     ))
+
+
+
+;; === Define Property ===
+
+;; Should be in utils but needs access to slot-lookup so it is here for now...
+(defmacro define-property (default-context prefix slot-map prop source) 
+  (let* ((get-name     (create-sym-name "~A-~A"  prefix prop))
+         (new-name     (create-sym-name "new-~A" prop))
+         (id-name      (create-sym-name "~A-id"  prefix))
+         (id-accessor `(slot-lookup (,slot-map ctx) ,id-name))
+         (gen-idx      (gensym "P-ID-")))
+    `(progn
+       (defun ,get-name (,id-name &optional (ctx ,default-context))
+         (when-let ((,gen-idx (valid-index-p ,id-accessor)))
+           (aref (,source ctx) ,gen-idx)))
+  
+       (defun (setf ,get-name) (,new-name ,id-name &optional (ctx ,default-context))
+         (when-let ((,gen-idx (valid-index-p ,id-accessor)))
+           (setf (aref (,source ctx) ,id-accessor)
+                 ,new-name)
+           ,new-name))
+       
+       (export ',get-name)
+       )))
+

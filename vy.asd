@@ -43,6 +43,12 @@
                              (:file "core/window")
 
                              (:file "core/engine")
+                             
+                             (:file "core/component-registry")
+                             (:file "core/component")
+
+                             ;; Temp, should not be here!
+                             (:file "core/button")
 
                              (:file "core/main")
 

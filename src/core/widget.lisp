@@ -33,12 +33,93 @@
            (req-hs        single-float 0.0)
            (gaps          single-float 0.0)
            (flex-grows    single-float 0.0)
-           (layout-masks layout-mask     0)
+           (layout-masks  layout-mask    0)
 
            ;; Render Link
            (first-primitive-ids logical-id +null-id+)
+           
+           ;; UI Link
+           (component-ids       logical-id +null-id+)
            ))
 
+  
+;; === Properties ===
+
+(defmacro define-widget-property (prop source)
+  `(define-property *widget-context* widget wc-id-map ,prop ,source))
+
+(define-widget-property x         wc-xs)
+(define-widget-property y         wc-ys)
+(define-widget-property w         wc-ws)
+(define-widget-property h         wc-hs)
+(define-widget-property gap       wc-gaps)
+(define-widget-property flex-grow wc-flex-grows)
+(define-widget-property dirty-p   wc-dirty-p)
+
+;; (define-widget-property color wc-colors)
+;; (define-widget-property z     wc-z-levels)
+
+(defun widget-direction (widget-id &optional (ctx *widget-context*))
+  (when-let* ((idx (valid-index-p (slot-lookup (wc-id-map ctx) widget-id)))
+              (mask (aref (wc-layout-masks ctx) idx)))
+    (multiple-value-bind (dir justify align) (unpack-layout-mask mask)
+      (declare (ignore justify align))
+      dir)))
+
+(export 'widget-direction)
+
+(defun (setf widget-direction)
+    (new-direction widget-id &optional (ctx *widget-context*))
+  (when-let* ((idx (valid-index-p (slot-lookup (wc-id-map ctx) widget-id))))
+    (update-layout-mask (aref (wc-layout-masks ctx) idx)
+                        +dir-byte+ 
+                        new-direction)
+    new-direction))
+
+(export 'widget-direction)
+
+
+(defun widget-justify (widget-id &optional (ctx *widget-context*))
+  (when-let* ((idx (valid-index-p (slot-lookup (wc-id-map ctx) widget-id)))
+              (mask (aref (wc-layout-masks ctx) idx)))
+    (multiple-value-bind (dir justify align) (unpack-layout-mask mask)
+      (declare (ignore justify align))
+      dir)))
+
+(export 'widget-justify)
+
+(defun (setf widget-justify)
+    (new-justify widget-id &optional (ctx *widget-context*))
+  (when-let* ((idx (valid-index-p (slot-lookup (wc-id-map ctx) widget-id))))
+    (update-layout-mask (aref (wc-layout-masks ctx) idx)
+                        +dir-byte+ 
+                        new-justify)
+    new-justify))
+
+(export 'widget-justify)
+
+
+(defun widget-align (widget-id &optional (ctx *widget-context*))
+  (when-let* ((idx (valid-index-p (slot-lookup (wc-id-map ctx) widget-id)))
+              (mask (aref (wc-layout-masks ctx) idx)))
+    (multiple-value-bind (dir justify align) (unpack-layout-mask mask)
+      (declare (ignore justify align))
+      dir)))
+
+(export 'widget-align)
+
+(defun (setf widget-align)
+    (new-align widget-id &optional (ctx *widget-context*))
+  (when-let* ((idx (valid-index-p (slot-lookup (wc-id-map ctx) widget-id))))
+    (update-layout-mask (aref (wc-layout-masks ctx) idx)
+                        +dir-byte+ 
+                        new-align)
+    new-align))
+
+(export 'widget-align)
+
+
+;; === Implementation ===
 
 
 (defun allocate-widget (&key (parent +null-id+))
@@ -152,8 +233,9 @@
         (wc-swap *widget-context* physical-idx-to-swap))
       )))
 
-(defun create-solid-widget (x y w h color 
+(defun create-solid-widget (x y w h color
                             &key parent 
+                                 (component-id +null-id+)
                                  (gap 10.0)
                                  (flex-grow 0.0)
                                  (direction +dir-absolute+)
@@ -166,7 +248,8 @@
     (with-wc (id-map first-primitive-ids dirty-p
                      xs ys ws hs
                      req-ws req-hs gaps
-                     flex-grows layout-masks)
+                     flex-grows layout-masks
+                     component-ids)
         *widget-context*
       (let ((w-idx (slot-lookup id-map widget-id)))
 
@@ -188,8 +271,8 @@
 
         ;; Store meta info
         (setf (aref first-primitive-ids w-idx) prim-id)
-        )
-      )))
+        (setf (aref component-ids       w-idx) component-id) ;; Consider moving this into the allocate widget.
+      ))))
 
 (defun sync-widgets-to-renderer ()
   (with-wc (count xs ys ws hs first-primitive-ids dirty-p)
@@ -284,26 +367,3 @@
               ))
 
         inside-p))))
-
-;; (defmacro %define-primitive-property (prop source) 
-;; (let ((get-name (create-sym-name "primitive-~A" prop))
-;; (new-name (gensym "NEW-")))
-;; `(progn
-;; (defun ,get-name (logical-id &optional (ctx *render-context*))
-;; (aref (,source ctx) 
-;; (aref (logical-to-physical ctx) logical-id)))
-  
-;; (defun (setf ,get-name) (,new-name logical-id &optional (ctx *render-context*))
-;; (setf (aref (,source ctx)
-;; (aref (logical-to-physical ctx) logical-id))
-;; ,new-name)
-;; ,new-name))))
-
-  
-;; (%define-primitive-property x xs)
-;; (%define-primitive-property y ys)
-;; (%define-primitive-property w ws)
-;; (%define-primitive-property h hs)
-;; (%define-primitive-property color colors)
-;; (%define-primitive-property z z-levels)
-
