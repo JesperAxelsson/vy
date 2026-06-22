@@ -19,11 +19,13 @@
 
 (defun format-id (id &optional (stream nil))
   "Prints a human readable ID"
-  (if (null-id-p id)
-      (format stream "<ID NULL>")
-      (format stream "<ID ~D:~D>"
-              (id-generation id)
-              (id-index      id))))
+  (if (null id)
+      (format stream "<ID NIL>")
+      (if (null-id-p id)
+          (format stream "<ID NULL>")
+          (format stream "<ID ~D:~D>"
+                  (id-generation id)
+                  (id-index      id)))))
 
 ;; TODO: We sometimes use slot-<function-name> but should we use slot-map-<function-name> instead?
 (defstruct (slot-map (:conc-name sm-))
@@ -124,7 +126,6 @@ Returns t if the ID were active, otherwise nil"
 (defun slot-lookup (sm logical-id)
   "Returns the physical index if the ID is still alive. Nil if not found or dead"
   (declare (type logical-id logical-id))
-  
   (let ((index      (id-index logical-id))
         (generation (id-generation logical-id)))
     (if (= generation (aref (sm-generations sm) index))
@@ -180,14 +181,18 @@ No generation is checked, and we don't know if it is dead or alive."
          (gen-idx      (gensym "P-ID-")))
     `(progn
        (defun ,get-name (,id-name &optional (ctx ,default-context))
-         (when-let ((,gen-idx (valid-index-p ,id-accessor)))
-           (aref (,source ctx) ,gen-idx)))
+         (if (null-id-p ,id-name)
+             nil
+             (when-let ((,gen-idx (valid-index-p ,id-accessor)))
+               (aref (,source ctx) ,gen-idx))))
   
        (defun (setf ,get-name) (,new-name ,id-name &optional (ctx ,default-context))
-         (when-let ((,gen-idx (valid-index-p ,id-accessor)))
-           (setf (aref (,source ctx) ,id-accessor)
-                 ,new-name)
-           ,new-name))
+         (if (null-id-p ,id-name)
+             nil
+             (when-let ((,gen-idx (valid-index-p ,id-accessor)))
+               (setf (aref (,source ctx) ,id-accessor)
+                     ,new-name)
+               ,new-name)))
        
        (export ',get-name)
        )))

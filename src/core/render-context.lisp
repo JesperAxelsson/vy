@@ -118,7 +118,7 @@
 (defun pick-primitive (mx my &optional (ctx *render-context*))
   "Pick first primitive at pos (mx, my) in Z order."
   (with-slots (xs ys hs ws count
-                  z-levels draw-list physical-to-logical)
+                  z-levels draw-list id-map)
       ctx
     (loop for i from (1- count) downto 0
           for ix = (aref draw-list i)
@@ -129,5 +129,5 @@
 
           do (when (and (<= x mx (+ x w))
                         (<= y my (+ y h)))
-               (return (aref physical-to-logical ix))))))
+               (return (aref id-map ix))))))
 

@@ -19,14 +19,15 @@
    ))
 
 (defmethod initialize-instance :after ((renderer cairo-renderer) &key width height)
-  (log:info "Init renderer ~A ~Ax~A" (cr-name renderer) width height)
+  (declare (ignore width height))
+  ;; (log:info "Init renderer ~A ~Ax~A" (cr-name renderer) width height)
   
   ;; (setf (cr-surface renderer) (cairo:create-image-surface :argb32 width height))
   ;; (setf (cr-context renderer) (cairo:create-context (cr-surface renderer)))
   )
 
 (defmethod resize :after ((renderer cairo-renderer) log-w log-h phys-w phys-h)
-  (log:info "Resizing Cairo Surface to ~Ax~A" phys-w phys-h)
+  ;; (log:info "Resizing Cairo Surface to ~Ax~A" phys-w phys-h)
     
   ;; (when (cr-context renderer) (cairo:destroy (cr-context renderer)))
   ;; (when (cr-surface renderer) (cairo:destroy (cr-surface renderer)))

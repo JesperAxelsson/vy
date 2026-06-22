@@ -48,16 +48,21 @@
 (defmacro define-widget-property (prop source)
   `(define-property *widget-context* widget wc-id-map ,prop ,source))
 
-(define-widget-property x         wc-xs)
-(define-widget-property y         wc-ys)
-(define-widget-property w         wc-ws)
-(define-widget-property h         wc-hs)
-(define-widget-property gap       wc-gaps)
-(define-widget-property flex-grow wc-flex-grows)
-(define-widget-property dirty-p   wc-dirty-p)
+(define-widget-property x            wc-xs)
+(define-widget-property y            wc-ys)
+(define-widget-property w            wc-ws)
+(define-widget-property h            wc-hs)
+(define-widget-property gap          wc-gaps)
+(define-widget-property flex-grow    wc-flex-grows)
+(define-widget-property dirty-p      wc-dirty-p)
+(define-widget-property state        wc-states)
+(define-widget-property component-id wc-component-ids)
+
 
 ;; (define-widget-property color wc-colors)
 ;; (define-widget-property z     wc-z-levels)
+
+;; --- Direction ---
 
 (defun widget-direction (widget-id &optional (ctx *widget-context*))
   (when-let* ((idx (valid-index-p (slot-lookup (wc-id-map ctx) widget-id)))
@@ -67,6 +72,7 @@
       dir)))
 
 (export 'widget-direction)
+
 
 (defun (setf widget-direction)
     (new-direction widget-id &optional (ctx *widget-context*))
@@ -78,6 +84,7 @@
 
 (export 'widget-direction)
 
+;; --- Justify ---
 
 (defun widget-justify (widget-id &optional (ctx *widget-context*))
   (when-let* ((idx (valid-index-p (slot-lookup (wc-id-map ctx) widget-id)))
@@ -99,6 +106,8 @@
 (export 'widget-justify)
 
 
+;; --- Align ---
+
 (defun widget-align (widget-id &optional (ctx *widget-context*))
   (when-let* ((idx (valid-index-p (slot-lookup (wc-id-map ctx) widget-id)))
               (mask (aref (wc-layout-masks ctx) idx)))
@@ -117,6 +126,26 @@
     new-align))
 
 (export 'widget-align)
+
+;; --- State ---
+;; (defun widget-align (widget-id &optional (ctx *widget-context*))
+  ;; (when-let* ((idx (valid-index-p (slot-lookup (wc-id-map ctx) widget-id)))
+              ;; (mask (aref (wc-layout-masks ctx) idx)))
+    ;; (multiple-value-bind (dir justify align) (unpack-layout-mask mask)
+      ;; (declare (ignore justify align))
+      ;; dir)))
+
+;; (export 'widget-align)
+
+;; (defun (setf widget-align)
+    ;; (new-align widget-id &optional (ctx *widget-context*))
+  ;; (when-let* ((idx (valid-index-p (slot-lookup (wc-id-map ctx) widget-id))))
+    ;; (update-layout-mask (aref (wc-layout-masks ctx) idx)
+                        ;; +dir-byte+ 
+                        ;; new-align)
+    ;; new-align))
+
+;; (export 'widget-align)
 
 
 ;; === Implementation ===
@@ -265,13 +294,17 @@
         (setf (aref gaps w-idx)       gap) 
         (setf (aref flex-grows w-idx) flex-grow)
         (setf (aref layout-masks w-idx)  (make-layout-mask direction justify align)) ;;  eh, add later
-        (format t "Req w: ~A h: ~A ~%" (aref req-ws w-idx)
-                (aref req-hs w-idx))
+        ;; (format t "Req w: ~A h: ~A ~%" (aref req-ws w-idx)
+                ;; (aref req-hs w-idx))
         
 
         ;; Store meta info
         (setf (aref first-primitive-ids w-idx) prim-id)
-        (setf (aref component-ids       w-idx) component-id) ;; Consider moving this into the allocate widget.
+        ;; Consider moving this into the allocate widget.
+        (setf (aref component-ids       w-idx) component-id) 
+        (log:info "Done to set comp ~A ~A" component-id (aref component-ids       w-idx))
+
+        widget-id
       ))))
 
 (defun sync-widgets-to-renderer ()
@@ -325,14 +358,19 @@
        (>= my y) 
        (<= my (+ y h))))
 
-(defun hit-test-tree (node-id mx my m-down-p)
+(defun hit-test-tree (node-id mx my)
   "Find widget under the cursor in reverse order"
   (declare (type logical-id node-id)
            (type single-float mx my))
   
+
   (with-wc (id-map states dirty-p xs ys ws hs) *widget-context*
     (let ((p-idx (slot-lookup id-map node-id)))
-      (when (null p-idx) (return-from hit-test-tree nil))
+      
+      ;; (log:info "Check widget before ~A ~A" p-idx node-id)
+
+      (when (null p-idx) (return-from hit-test-tree +null-id+))
+
 
       (let* ((child-consumed nil)
              (x (aref xs p-idx)) 
@@ -341,29 +379,14 @@
              (h (aref hs p-idx))
              (inside-p (point-in-rect mx my x y w h)))
 
+        ;; (log:info "Check widget ~A ~A" x y)
+
         ;; Only check children if the mouse is inside the parents boundaries
         (when inside-p
           (do-children-reverse (c-lid c-idx p-idx)
             (unless child-consumed
-              (setf child-consumed (hit-test-tree c-lid mx my m-down-p)))))
+              (setf child-consumed (hit-test-tree c-lid mx my)))))
 
-        ;; Update widget state
-        (let ((old-state (aref states p-idx)))
-          
-          (if (and inside-p (not child-consumed))
-              ;; WE are the target ONLY if we are inside AND no child stole the event
-              (let ((new-state +state-hover+))
-                (setf new-state (logior new-state +state-hover+))
-                (when m-down-p
-                  (setf new-state (logior new-state +state-pressed+)))
-              
-                (unless (= old-state new-state)
-                  (setf (aref states p-idx) new-state)
-                  (setf (aref dirty-p p-idx) t)))
-              ;; Otherwise the mouse is outside or a child stole it
-              (unless (= old-state 0)
-                (setf (aref states p-idx) 0)
-                (setf (aref dirty-p p-idx) t))
-              ))
-
-        inside-p))))
+        (when inside-p
+          ;; (log:info "Got hit! ~A" node-id)
+          (or child-consumed node-id))))))

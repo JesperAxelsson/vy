@@ -11,7 +11,7 @@
 (defun register-component (registry component)
   "Registers the component and assigns an unique Id"
   (let ((id (registry-next-id registry)))
-    (setf (component-id component) component)
+    (setf (gethash id (registry-map registry)) component)
     (incf (registry-next-id registry))
     id)
   )

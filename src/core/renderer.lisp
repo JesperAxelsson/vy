@@ -35,7 +35,7 @@
 ;; Base implementations
 
 (defmethod resize ((renderer renderer) log-w log-h phys-w phys-h)
-  (log:info "Resizing Renderer Surface to ~Ax~A" phys-w phys-h)
+  ;; (log:info "Resizing Renderer Surface to ~Ax~A" phys-w phys-h)
     
   (setf (renderer-logical-width  renderer)  log-w)
   (setf (renderer-logical-height renderer)  log-h)

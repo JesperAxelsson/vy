@@ -161,6 +161,7 @@
            #:do-children
            #:do-children-reverse
            #:hit-test-tree
+           #:point-in-rect
            )
   )
 
@@ -178,8 +179,12 @@
   (:use #:cl #:alexandria #:trivia #:vy.widget #:vy.slot-map #:vy.utils)
   (:export #:*component-registry*
            #:component-registry
+           #:lookup-component
            #:button
-           #:build)
+           #:build
+           #:handle-ui-event
+           #:mark-dirty
+           )
   )
 
 ;; Dump site of the other stuff

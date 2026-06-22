@@ -4,10 +4,13 @@
 ;; === Vars ===
 
 (defclass vy-engine ()
-  ((window      :initarg :window    :accessor engine-window)
-   (renderer    :initarg :renderer  :accessor engine-renderer)
-   (root-widget :initarg +null-id+  :accessor engine-root)
-   (running-p   :initarg t          :accessor engine-running-p)
+  ((window       :initform nil       :accessor engine-window  :initarg :window)
+   (renderer     :initform nil       :accessor engine-renderer :initarg :renderer)
+   (running-p    :initform t         :accessor engine-running-p)
+   (root-widget  :initform +null-id+ :accessor engine-root)
+   (hover-widget :initform +null-id+ :accessor engine-hover)
+   (state-widget :initform nil       :accessor engine-state)
+
    ))
 
 (defvar *engine* nil)
@@ -18,7 +21,7 @@
 
 
 (defun update-ui-layout (root window-width window-height)
-  (log:info "Update ui! ~Ax~A ~%" (float window-width) (float window-height))
+  ;; (log:info "Update ui! ~Ax~A ~%" (float window-width) (float window-height))
   (measure-tree root)
   (arrange-tree root 0.0 0.0 (float window-width) (float window-height))
   )
@@ -58,17 +61,57 @@
        (setf (ui-needs-redraw window) nil))
       (_ (log:error "Framebuffer size returned an unexpected format!")))))
 
+(defun lookup-component-by-widget (widget-id)
+  (when (and (not (null widget-id)) (not  (null-id-p widget-id)))
+    ;; (log:info "Got registry ~A"  (valid-id-p widget-id))
+    (log:info "Got registry ~A" (widget-component-id (valid-id-p widget-id)))
+
+    (when-let* ((wid     (valid-id-p widget-id))
+                (comp-id (valid-id-p (widget-component-id wid))))
+      (log:info "Look it up ~A ~A" comp-id
+                (lookup-component *component-registry* comp-id))
+      (lookup-component *component-registry* comp-id)
+      )))
+
+(defun process-mouse-hover (engine mouse-x mouse-y)
+  (let ((new-id (hit-test-tree (engine-root engine) mouse-x mouse-y))
+        (old-id (engine-hover engine)))
+
+    (unless (eql new-id old-id)
+      (log:info "NEwid: ~A ~A" (format-id new-id) (format-id old-id))
+
+      ;; First old mouse leave event
+      (when-let ((comp (lookup-component-by-widget old-id)))
+        (handle-ui-event comp :mouse-leave))
+      
+      ;; Then the new mouse enter event
+      (when-let ((comp (lookup-component-by-widget new-id)))
+        (handle-ui-event comp :mouse-enter)))
+
+    (setf (engine-hover engine) new-id)
+    ))
 
 (defun engine-tick (engine)
   "Executes one complete frame of the pipeline"
-  (let* ((win  (engine-window   engine))
-         (ren  (engine-renderer engine))
-         (root (engine-root     engine))
+  ;; (log:info "We got widget-context? ~A" *render-context*)
+  (let* ((win   (engine-window   engine))
+         (ren   (engine-renderer engine))
+         ;; (root  (engine-root     engine))
+         ;; (hover (engine-hover    engine))
+
+         (mx (mouse-x      win))
+         (my (mouse-y      win))
+         ;; (md (mouse-down-p win))
+
          ;; (needs-layout (ui-needs-redraw win))
          )
     
-    (hit-test-tree root (mouse-x win) (mouse-y win) (mouse-down-p win))
-
+    ;; UI stuff
+    
+    (process-mouse-hover engine mx my)
+    
+    ;; Layout and drawing
+    
     (when (ui-needs-redraw win)
       (let ((render-start (get-internal-real-time)))
         
@@ -83,16 +126,14 @@
 
         (let* ((render-end (get-internal-real-time))
                (render-ms (* 1000.0 (/ (float (- render-end render-start))))))
-          (log:info "PURE RENDER TIME: ~,2F ms" render-ms))
+          (log:trace "PURE RENDER TIME: ~,2F ms" render-ms))
         ))
     ))
 
 
 (defun run-window-loop (engine)
   "Run the window loop, must run on the main thread for mac os."
-
-  ;; (glfw:init)
-
+  
   (let ((window (engine-window engine))
         (renderer (engine-renderer engine))
         (frame-start (get-internal-real-time))
@@ -142,8 +183,7 @@
        (when renderer
          (cleanup renderer))
        (glfw:destroy window)
-       (glfw:shutdown)
-       (setf *engine* nil)))))
+       ))))
 
 
 (defun start-engine (width height title &key on-init (use-main-thread t))
@@ -156,27 +196,45 @@
                  ;; Init GLFW
                  (glfw:init)
         
-                 (setf *widget-context* (create-widget-context)
-                       *render-context* (create-render-context)
-                       )
-              
-                 (let ((window (make-instance 'vy-window :width width :height height :title title))
-                       (renderer (make-instance 'vy.renderer::cairo-renderer :width width :height height))
-                       (*component-registry* (make-instance 'component-registry))
-                       )
+                 (unwind-protect-case ()
+                     (progn
+                       (setf *widget-context* (create-widget-context)
+                             *render-context* (create-render-context)
+                             *component-registry* (make-instance 'component-registry)
+                             )
 
-                   (setf *engine* (make-instance 'vy-engine :window window :renderer renderer ))
+                       (let ((window (make-instance 'vy-window :width width :height height :title title))
+                             (renderer (make-instance 'vy.renderer::cairo-renderer :width width :height height))
+                             )
 
-                   (setf (engine-root *engine*)
-                         (create-solid-widget 0.0 0.0 (float width) (float height) (pack-color 12 12 12 255)
-                                              :direction +dir-row+
-                                              :flex-grow 1.0))
+                         (setf *engine* (make-instance 'vy-engine :window window :renderer renderer ))
 
-                   (when on-init
-                     (funcall on-init (engine-root *engine*)))
+                         (setf (engine-root *engine*)
+                               (create-solid-widget 0.0 0.0 (float width) (float height) (pack-color 12 12 12 255)
+                                                    :direction +dir-row+
+                                                    :flex-grow 1.0))
+
+                         (log:info "Root start id: ~A" (engine-root *engine*))
+                         (when on-init
+                           (funcall on-init (engine-root *engine*)))
                    
-                   (run-window-loop *engine*)
-                   ))) 
+                         (run-window-loop *engine*)
+                         ))
+                   
+                       
+                   (:normal
+                    (log:info "Window is exiting gracefully"))
+      
+                   (:abort
+                    (log:error "Vy Window crash detected!"))
+
+                   (:always
+                    ;; Cleanup
+                    (log:info "Engine shutting down...")
+                    (glfw:shutdown)
+                    (setf *engine* nil))
+                   )))
+          
           
           (if use-main-thread
               (trivial-main-thread:with-body-in-main-thread (:blocking nil)

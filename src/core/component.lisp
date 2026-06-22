@@ -12,10 +12,11 @@
    ))
 
 (defmethod initialize-instance :after ((component vy-component) &key)
+  (log:info "Init the think! ~A" *component-registry*)
   (if *component-registry* 
       (progn
         (setf (component-id component) (register-component *component-registry* component))
-        (log:info "Init component ~A ~A" (component-id component) (class-name (class-of component))))
+        (log:info "Init component ~A ~A" (format-id (component-id component)) (class-name (class-of component))))
       (error "Attempted to instansiate ~A outside of an active engine context" 
              (class-name (class-of component)))))
 
@@ -44,8 +45,39 @@ return nil to continue  propagation"))
 (defmethod mark-dirty ((comp vy-component))
   (setf (widget-dirty-p (root-widget comp)) t))
 
-(defmethod handle-ui-event (comp event)
-  nil)
+
+;; --- Handle ui events ---
+
+(defmethod handle-ui-event ((comp vy-component) (event (eql :mouse-enter)))
+  (setf (widget-state (root-widget comp))
+        (logior (widget-state (root-widget comp)) +state-hover+))
+  (mark-dirty comp)
+
+  (log:info "Mouse enter! ~A" (component-id comp))
+  
+  ;; Bubble!
+  (when (parent comp)
+    (handle-ui-event (parent comp) event)))
+
+(defmethod handle-ui-event ((comp vy-component) (event (eql :mouse-leave)))
+  ;; TODO: Clear for real and not remove other states!
+  (setf (widget-state (root-widget comp)) 0)
+  (mark-dirty comp)
+  
+  (log:info "Mouse leave ~A" (component-id comp))
+
+
+  ;; Bubble!
+  (when (parent comp)
+    (handle-ui-event (parent comp) event)))
+
+(defmethod handle-ui-event ((comp vy-component) event)
+  ;; Bubble!
+  (when (parent comp)
+    (handle-ui-event (parent comp) event)))
+
+
+;; --- Detroy ---
 
 (defmethod destroy (comp)
   (dolist (child (children comp))

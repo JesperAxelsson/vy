@@ -33,7 +33,7 @@
   (setf (ui-needs-redraw window) t))
 
 (defmethod glfw:window-resized ((window vy-window) width height)
-  (log:info "Window resize: ~Ax~A" width height)
+  ;; (log:info "Window resize: ~Ax~A" width height)
   (setf (ui-needs-redraw window) t)
   )
 

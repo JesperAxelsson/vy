@@ -91,7 +91,7 @@
    
     (let ((p-idx (slot-lookup id-map node-id)))
       (when (null p-idx) 
-        (log:error "Got the wrong generation in arrange-tree!")
+        ;; (log:error "Got the wrong generation in arrange-tree!")
         (return-from arrange-tree)) ;; Generational safety
 
       ;; Fetch the old geometry

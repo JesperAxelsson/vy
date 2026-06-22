@@ -118,7 +118,3 @@
                (log:info "~A took ~,2F ms" ,name ms))))
          (multiple-value-prog1 (progn ,@body)))))
 
-
-
-
-
