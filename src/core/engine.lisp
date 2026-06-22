@@ -63,13 +63,8 @@
 
 (defun lookup-component-by-widget (widget-id)
   (when (and (not (null widget-id)) (not  (null-id-p widget-id)))
-    ;; (log:info "Got registry ~A"  (valid-id-p widget-id))
-    (log:info "Got registry ~A" (widget-component-id (valid-id-p widget-id)))
-
     (when-let* ((wid     (valid-id-p widget-id))
                 (comp-id (valid-id-p (widget-component-id wid))))
-      (log:info "Look it up ~A ~A" comp-id
-                (lookup-component *component-registry* comp-id))
       (lookup-component *component-registry* comp-id)
       )))
 
@@ -101,15 +96,24 @@
 
          (mx (mouse-x      win))
          (my (mouse-y      win))
-         ;; (md (mouse-down-p win))
-
-         ;; (needs-layout (ui-needs-redraw win))
+         (md (mouse-down-p win))
+         (state (engine-state    engine))
+         (new-hover (process-mouse-hover engine mx my))
          )
     
     ;; UI stuff
     
-    (process-mouse-hover engine mx my)
+    (if (and state (not md))
+        (when-let ((comp (lookup-component-by-widget new-hover)))
+          (handle-ui-event comp :mouse-up)))
+
+    (if (and (not state) md)
+        (when-let ((comp (lookup-component-by-widget new-hover)))
+          (handle-ui-event comp :mouse-down)))
     
+    
+    (setf (engine-state engine) md)
+
     ;; Layout and drawing
     
     (when (ui-needs-redraw win)

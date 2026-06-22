@@ -59,6 +59,7 @@ return nil to continue  propagation"))
   (when (parent comp)
     (handle-ui-event (parent comp) event)))
 
+
 (defmethod handle-ui-event ((comp vy-component) (event (eql :mouse-leave)))
   ;; TODO: Clear for real and not remove other states!
   (setf (widget-state (root-widget comp)) 0)
@@ -66,10 +67,10 @@ return nil to continue  propagation"))
   
   (log:info "Mouse leave ~A" (component-id comp))
 
-
   ;; Bubble!
   (when (parent comp)
     (handle-ui-event (parent comp) event)))
+
 
 (defmethod handle-ui-event ((comp vy-component) event)
   ;; Bubble!
