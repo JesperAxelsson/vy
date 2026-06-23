@@ -103,14 +103,11 @@
     
     ;; UI stuff
     
-    (if (and state (not md))
-        (log:info "Mouse up evt")
+    (when (and state (not md))
         (when-let ((comp (lookup-component-by-widget new-hover)))
           (handle-ui-event comp :mouse-up)))
 
-    (if (and (not state) md)
-        (log:info "Mouse down evt")
-
+    (when (and (not state) md)
         (when-let ((comp (lookup-component-by-widget new-hover)))
           (handle-ui-event comp :mouse-down)))
     

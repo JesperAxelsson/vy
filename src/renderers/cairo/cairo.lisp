@@ -103,7 +103,6 @@
                              (h (aref hs ix))
                              (color (aref colors ix)))
                               
-                         ;; (log:info "Draw rect ~A at X:~A Y:~A" color x y)
                          (when (and (> w 0) (> h 0))
                            (draw-rect renderer x y w h color))))
           
