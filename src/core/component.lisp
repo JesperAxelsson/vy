@@ -12,11 +12,12 @@
    ))
 
 (defmethod initialize-instance :after ((component vy-component) &key)
-  (log:info "Init the think! ~A" *component-registry*)
+  ;; (log:info "Init the think! ~A" *component-registry*)
   (if *component-registry* 
       (progn
         (setf (component-id component) (register-component *component-registry* component))
-        (log:info "Init component ~A ~A" (format-id (component-id component)) (class-name (class-of component))))
+        ;; (log:info "Init component ~A ~A" (format-id (component-id component)) (class-name (class-of component)))
+        )
       (error "Attempted to instansiate ~A outside of an active engine context" 
              (class-name (class-of component)))))
 

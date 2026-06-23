@@ -104,10 +104,13 @@
     ;; UI stuff
     
     (if (and state (not md))
+        (log:info "Mouse up evt")
         (when-let ((comp (lookup-component-by-widget new-hover)))
           (handle-ui-event comp :mouse-up)))
 
     (if (and (not state) md)
+        (log:info "Mouse down evt")
+
         (when-let ((comp (lookup-component-by-widget new-hover)))
           (handle-ui-event comp :mouse-down)))
     
@@ -143,7 +146,7 @@
         (frame-start (get-internal-real-time))
         (target-frame-time (float (/ 1.0 60.0))))
 
-    (log:info "Renderer and window setup")
+    ;; (log:info "Renderer and window setup")
     (unwind-protect-case ()
         (progn 
 
@@ -218,7 +221,7 @@
                                                     :direction +dir-row+
                                                     :flex-grow 1.0))
 
-                         (log:info "Root start id: ~A" (engine-root *engine*))
+                         ;; (log:info "Root start id: ~A" (engine-root *engine*))
                          (when on-init
                            (funcall on-init (engine-root *engine*)))
                    

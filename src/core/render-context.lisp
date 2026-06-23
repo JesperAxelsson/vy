@@ -9,6 +9,8 @@
   :arrays (;; Hot arrays
            (xs        single-float     0.0)
            (ys        single-float     0.0)
+           (rel-xs    single-float     0.0)
+           (rel-ys    single-float     0.0)
            (ws        single-float     0.0)
            (hs        single-float     0.0)
            ;; Colors packed as 32-bit integers (A-R-G-B)
@@ -17,7 +19,21 @@
            ;; Draw ordering
            (draw-list   non-negative-fixnum  0)
            (z-levels    fixnum               0)
+
+           ;; Primitive link
+           (next-primitive-ids logical-id +null-id+)
            ))
+
+
+(defmacro define-primitive-property (prop source)
+  `(define-property *render-context* primitive rc-id-map ,prop ,source))
+
+(define-primitive-property x rc-xs)
+(define-primitive-property y rc-ys)
+(define-primitive-property w rc-ws)
+(define-primitive-property h rc-hs)
+
+(define-primitive-property color rc-colors)
 
 
 (defun allocate-primitive (x y w h color z-level &optional (ctx *render-context*))
@@ -74,7 +90,7 @@
           (ash b  8)
           a))
 
-(defun update-primitive (pid x y w h &optional (ctx *render-context*))
+(defun update-primitive (pid x y w h &optional color (ctx *render-context*))
   (with-rc (xs ys ws hs colors draw-list dirty-z-p id-map)
       ctx
     
@@ -85,6 +101,9 @@
       (setf (aref ys p-idx) y)
       (setf (aref ws p-idx) w)
       (setf (aref hs p-idx) h)
+      
+      (when color
+        (setf (aref color p-idx) color))
       
       (setf dirty-z-p t)
       )))
@@ -130,4 +149,67 @@
           do (when (and (<= x mx (+ x w))
                         (<= y my (+ y h)))
                (return (aref id-map ix))))))
+
+;; (defun first-primitive (lid  &optional (ctx *render-context*))
+;; "Look up next primitive id or nil/null"
+;; (aref (rc-first-primitive-ids ctx) lid)
+;; )
+
+
+(defun primitive-idx (lid  &optional (ctx *render-context*))
+  "Look up primitive index by id"
+  (slot-lookup (rc-id-map ctx) lid)
+  )
+
+(defun link-primitive (parent-lid child-lid  &optional (ctx *render-context*))
+  "Look up next primitive id or null"
+  (with-rc (id-map next-primitive-ids)
+      ctx
+    (let ((p-idx (primitive-idx parent-lid)))
+      (setf (aref next-primitive-ids p-idx) child-lid)))
+  )
+
+
+
+(defun sync-head-primitive (lid new-x new-y new-w new-h &optional (ctx *render-context*))
+  "Look up next primitive id or null"
+  (with-rc (id-map xs ys ws hs rel-xs rel-ys)
+      ctx
+    (let ((idx (slot-lookup id-map lid)))
+      ;; Absolute Screen Pos = Widget Pos + Primitive Relative Offset
+      (setf (aref xs idx) (+ new-x (aref rel-xs idx)))
+      (setf (aref ys idx) (+ new-y (aref rel-ys idx)))
+      (setf (aref ws idx) new-w)
+      (setf (aref hs idx) new-h))))
+
+
+(defun sync-linked-primitive (lid new-x new-y &optional (ctx *render-context*))
+  "Look up next primitive id or null"
+  (with-rc (id-map xs ys rel-xs rel-ys)
+      ctx
+    (let ((idx (slot-lookup id-map lid)))
+      ;; Absolute Screen Pos = Widget Pos + Primitive Relative Offset
+      (setf (aref xs idx) (+ new-x (aref rel-xs idx)))
+      (setf (aref ys idx) (+ new-y (aref rel-ys idx)))))
+  )
+
+(defun sync-primitive (lid new-x new-y new-w new-h &optional (ctx *render-context*))
+  (sync-head-primitive lid new-x new-y new-w new-h ctx)
+  
+  (loop for prim-id = (next-primitive lid)
+        then (next-primitive prim-id)
+        while (valid-id-p prim-id)
+        do (sync-linked-primitive prim-id new-x new-y)))
+
+
+
+(defun next-primitive (lid  &optional (ctx *render-context*))
+  "Look up next primitive id or null"
+  (aref (rc-next-primitive-ids ctx) (primitive-idx lid))
+  )
+
+
+(defun primitive-mark-dirty (&optional (ctx *render-context*))
+  (setf (rc-dirty-z-p ctx) t)
+  )
 

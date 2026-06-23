@@ -11,7 +11,7 @@
             (root-id logical-id 0))
 
   :arrays (;; Core Identity
-           (types   keyword    :none)
+           (types   keyword    :standard)
            (states  state-mask 0)
            (dirty-p boolean    t)
 
@@ -37,9 +37,13 @@
 
            ;; Render Link
            (first-primitive-ids logical-id +null-id+)
+           (primitive-refs      list       nil)
            
            ;; UI Link
            (component-ids       logical-id +null-id+)
+
+           ;; Meta data
+           (metadata            list       nil)
            ))
 
   
@@ -127,37 +131,17 @@
 
 (export 'widget-align)
 
-;; --- State ---
-;; (defun widget-align (widget-id &optional (ctx *widget-context*))
-  ;; (when-let* ((idx (valid-index-p (slot-lookup (wc-id-map ctx) widget-id)))
-              ;; (mask (aref (wc-layout-masks ctx) idx)))
-    ;; (multiple-value-bind (dir justify align) (unpack-layout-mask mask)
-      ;; (declare (ignore justify align))
-      ;; dir)))
-
-;; (export 'widget-align)
-
-;; (defun (setf widget-align)
-    ;; (new-align widget-id &optional (ctx *widget-context*))
-  ;; (when-let* ((idx (valid-index-p (slot-lookup (wc-id-map ctx) widget-id))))
-    ;; (update-layout-mask (aref (wc-layout-masks ctx) idx)
-                        ;; +dir-byte+ 
-                        ;; new-align)
-    ;; new-align))
-
-;; (export 'widget-align)
-
-
 ;; === Implementation ===
 
 
-(defun allocate-widget (&key (parent +null-id+))
+(defun allocate-widget (&key (parent       +null-id+)
+                             (component-id +null-id+))
   "Allocates a widget and returns its stable Logical ID."
   (wc-ensure-capacity *widget-context*)
 
   (with-wc (count id-map 
                   parent-ids first-child-ids next-sibling-ids prev-sibling-ids last-child-ids
-                  types states first-primitive-ids)
+                  types states first-primitive-ids component-ids)
       *widget-context*
     (let ((p-idx count))
       ;; Claim the slot
@@ -181,6 +165,9 @@
         (when (not (null-id-p parent))
           (widget-add-child parent lid))
         
+        ;; Consider moving this into the allocate widget.
+        (setf (aref component-ids p-idx) component-id) 
+
         lid))))
 
 
@@ -262,6 +249,7 @@
         (wc-swap *widget-context* physical-idx-to-swap))
       )))
 
+
 (defun create-solid-widget (x y w h color
                             &key parent 
                                  (component-id +null-id+)
@@ -270,7 +258,8 @@
                                  (direction +dir-absolute+)
                                  (justify   +justify-start+)
                                  (align     +align-start+))
-  (let* ((widget-id (allocate-widget :parent (or parent +null-id+)))
+  (let* ((widget-id (allocate-widget :parent (or parent +null-id+)
+                                     :component-id component-id))
          (prim-id (allocate-primitive x y w h color 1  
                                       ;; :type :rectangle :color 
                                       )))
@@ -295,32 +284,34 @@
         (setf (aref flex-grows w-idx) flex-grow)
         (setf (aref layout-masks w-idx)  (make-layout-mask direction justify align)) ;;  eh, add later
         ;; (format t "Req w: ~A h: ~A ~%" (aref req-ws w-idx)
-                ;; (aref req-hs w-idx))
+        ;; (aref req-hs w-idx))
         
 
         ;; Store meta info
         (setf (aref first-primitive-ids w-idx) prim-id)
-        ;; Consider moving this into the allocate widget.
-        (setf (aref component-ids       w-idx) component-id) 
-        (log:info "Done to set comp ~A ~A" component-id (aref component-ids       w-idx))
 
         widget-id
-      ))))
+        ))))
 
 (defun sync-widgets-to-renderer ()
-  (with-wc (count xs ys ws hs first-primitive-ids dirty-p)
+  (with-wc (count types xs ys ws hs first-primitive-ids dirty-p) 
       *widget-context*
-    (dotimes (w-idx count)
-      (when (aref dirty-p w-idx)
-        (let ((prim-id (aref first-primitive-ids w-idx)))
-          (when (/= prim-id +null-id+)
-            (update-primitive prim-id 
-                              (aref xs w-idx)
-                              (aref ys w-idx)
-                              (aref ws w-idx)
-                              (aref hs w-idx))
-            (setf (aref dirty-p w-idx) nil)
-            ))))))
+    (dotimes (idx count)
+      (when (aref dirty-p idx)
+        (let ((type (aref types idx))
+              (x (aref xs idx))
+              (y (aref ys idx))
+              (w (aref ws idx))
+              (h (aref hs idx))
+              )
+
+          ;; Give widget a chance to update primitives
+          (if-let ((sync-cb (get-widget-callback type :sync)))
+            (funcall sync-cb idx x y w h))
+          
+          (sync-primitive (aref first-primitive-ids idx)
+                          x y w h)
+          (setf (aref dirty-p idx) nil))))))
 
 
 
@@ -390,3 +381,55 @@
         (when inside-p
           ;; (log:info "Got hit! ~A" node-id)
           (or child-consumed node-id))))))
+
+
+(defun create-toggle-widget (w h bg-color knob-color is-on 
+                             &key (parent +null-id+)
+                                  (component-id +null-id+))
+  
+  (let* ((pad 3.0f0)
+         (knob-size (- h (* pad 2.0f0)))
+         (knob-x (if is-on (- w knob-size pad) pad))
+         (knob-y pad)
+         
+         (w-id  (allocate-widget :parent parent :component-id component-id))
+         (bg-prim (allocate-primitive 0.0 0.0 w h bg-color 1))
+         (knob-prim (allocate-primitive knob-x knob-y knob-size knob-size knob-color 2))
+         )
+
+    ;; Link the primitives together
+    (link-primitive bg-prim knob-prim)
+
+    (with-wc (id-map first-primitive-ids component-ids
+                     xs ys ws hs req-ws req-hs)
+        *widget-context*
+      (let ((w-idx (slot-lookup id-map w-id)))
+        (setf (aref xs w-idx) 0.0)
+        (setf (aref ys w-idx) 0.0)
+        (setf (aref ws w-idx) w)
+        (setf (aref hs w-idx) h)
+        (setf (aref req-ws w-idx) w)
+        (setf (aref req-hs w-idx) h)
+ 
+        (setf (aref first-primitive-ids w-idx) bg-prim)
+        ))
+    w-id
+    ))
+
+
+(defun update-toggle-visuals (w-id is-on w bg-color)
+  (with-wc (id-map first-primitive-ids)
+      *widget-context*
+    (let* ((w-idx (slot-lookup id-map w-id))
+           (bg-prim (aref first-primitive-ids w-idx))
+           (knob-prim (next-primitive bg-prim))
+           )
+      (setf (primitive-color bg-prim) bg-color) 
+      (let* ((pad 3.0)
+             (knob-size (- (aref (wc-hs *widget-context*) w-idx) 
+                           (* pad 2.0)))
+             (new-x (if is-on (- w knob-size pad) pad)))
+        (setf (primitive-x knob-prim) new-x))
+        
+      (primitive-mark-dirty))))
+

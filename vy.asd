@@ -33,7 +33,8 @@
                              (:file "core/soa")
 
                              (:file "core/render-context")
-                             (:file "core/widget")
+                             (:file "core/widget-registry")
+                             (:file "core/widget" :depends-on ("core/render-context"))
                              (:file "core/renderer")
                              
                              ;; Systems
@@ -49,6 +50,7 @@
 
                              ;; Temp, should not be here!
                              (:file "core/button")
+                             (:file "core/switch")
 
                              (:file "core/main")
 

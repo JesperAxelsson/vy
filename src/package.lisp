@@ -126,6 +126,13 @@
            #:clear-all-primitives
            #:pick-primitives
            #:pack-color
+           #:next-primitive
+           #:primitive-idx
+           #:link-primitive
+           #:sync-head-primitive
+           #:sync-linked-primitive
+           #:sync-primitive
+           #:primitive-mark-dirty
            ))
 
 (uiop:define-package #:vy.renderer
@@ -149,21 +156,23 @@
 ;; Keeps track of all the widgets. Has a reference to the first primitive
 ;; Uses slot-map for ID and SoA macro.
 (uiop:define-package #:vy.widget
-  (:use #:cl #:alexandria #:trivia #:vy.slot-map #:vy.render-context #:vy.soa #:vy.utils)
+  (:use #:cl #:alexandria #:trivia #:vy.slot-map #:vy.soa #:vy.utils #:vy.render-context)
   (:export #:*widget-context*
            #:create-widget-context
            #:allocate-widget 
            #:widget-remove 
            #:widget-add-child
            #:sync-widgets-to-renderer
-           #:create-solid-widget
            #:with-wc
            #:do-children
            #:do-children-reverse
            #:hit-test-tree
            #:point-in-rect
-           )
-  )
+
+           ;; Widget basics
+           #:create-solid-widget
+           #:create-toggle-widget
+           ))
 
 
 ;; Measure and arranging, using a simple flex box algorithm
@@ -180,10 +189,13 @@
   (:export #:*component-registry*
            #:component-registry
            #:lookup-component
-           #:button
            #:build
            #:handle-ui-event
            #:mark-dirty
+
+           ;; Components
+           #:button
+           #:toggle-switch
            )
   )
 
