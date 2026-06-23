@@ -34,7 +34,10 @@
 
                              (:file "core/render-context")
                              (:file "core/widget-registry")
-                             (:file "core/widget" :depends-on ("core/render-context"))
+                             (:file "core/widget-context" :depends-on ("core/render-context"))
+                             (:file "core/toggle-widget"  :depends-on ("core/widget-context"))
+                             (:file "core/button-widget"  :depends-on ("core/widget-context"))
+
                              (:file "core/renderer")
                              
                              ;; Systems

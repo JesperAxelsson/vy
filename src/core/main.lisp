@@ -19,6 +19,6 @@
                 :use-main-thread use-main-thread)
         
           
-  (format t "Created ~A widgets ~%" (vy.widget::wc-count *widget-context*))
+  (format t "Created ~A widgets ~%" (vy.widget-context::wc-count *widget-context*))
 
   )

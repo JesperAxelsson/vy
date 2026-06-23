@@ -155,7 +155,7 @@
 
 ;; Keeps track of all the widgets. Has a reference to the first primitive
 ;; Uses slot-map for ID and SoA macro.
-(uiop:define-package #:vy.widget
+(uiop:define-package #:vy.widget-context
   (:use #:cl #:alexandria #:trivia #:vy.slot-map #:vy.soa #:vy.utils #:vy.render-context)
   (:export #:*widget-context*
            #:create-widget-context
@@ -168,16 +168,22 @@
            #:do-children-reverse
            #:hit-test-tree
            #:point-in-rect
+           #:register-widget-callback 
+           ))
 
-           ;; Widget basics
-           #:create-solid-widget
+;; Actual widget implementations
+(uiop:define-package #:vy.widget
+  (:use #:cl #:alexandria #:trivia #:vy.slot-map #:vy.soa #:vy.utils #:vy.render-context
+        #:vy.widget-context
+        )
+  (:export #:create-solid-widget
            #:create-toggle-widget
            ))
 
 
 ;; Measure and arranging, using a simple flex box algorithm
 (uiop:define-package #:vy.layout
-  (:use #:cl #:alexandria #:trivia #:vy.slot-map #:vy.widget #:vy.utils
+  (:use #:cl #:alexandria #:trivia #:vy.slot-map #:vy.widget-context #:vy.widget #:vy.utils
         #:vy.render-context ;; For testing
         )
   (:export #:measure-tree
@@ -185,7 +191,11 @@
            ))
 
 (uiop:define-package #:vy.component
-  (:use #:cl #:alexandria #:trivia #:vy.widget #:vy.slot-map #:vy.utils)
+  (:use #:cl #:alexandria #:trivia 
+        #:vy.widget         
+        #:vy.widget-context
+        #:vy.slot-map 
+        #:vy.utils)
   (:export #:*component-registry*
            #:component-registry
            #:lookup-component
@@ -202,7 +212,11 @@
 ;; Dump site of the other stuff
 (uiop:define-package #:vy.engine
   (:use #:cl #:alexandria #:trivia 
-        #:vy.renderer #:vy.render-context #:vy.widget #:vy.layout
+        #:vy.renderer 
+        #:vy.render-context 
+        #:vy.widget
+        #:vy.widget-context
+        #:vy.layout
         #:vy.utils
         #:vy.slot-map ;; Just for format-id, should move it to a better place
         #:vy.component
@@ -220,7 +234,11 @@
 ;; Dump site of the other stuff
 (uiop:define-package #:vy.core
   (:use #:cl #:alexandria #:trivia 
-        #:vy.renderer #:vy.render-context #:vy.widget #:vy.layout
+        #:vy.renderer 
+        #:vy.render-context 
+        #:vy.widget ;; Really needed?
+        #:vy.widget-context
+        #:vy.layout ;; Really needed?
         #:vy.component
         #:vy.utils
         #:vy.slot-map ;; Just for format-id, should move it to a better place

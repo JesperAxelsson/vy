@@ -1,4 +1,4 @@
-(in-package #:vy.widget)
+(in-package #:vy.widget-context)
 
 ;; Known events: (:sync)
 
