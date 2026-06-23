@@ -52,6 +52,7 @@
                              (:file "core/component")
 
                              ;; Temp, should not be here!
+                             (:file "core/container")
                              (:file "core/button")
                              (:file "core/switch")
 

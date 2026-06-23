@@ -178,6 +178,7 @@
         )
   (:export #:create-solid-widget
            #:create-toggle-widget
+           #:create-container-widget
            ))
 
 
@@ -204,10 +205,10 @@
            #:mark-dirty
 
            ;; Components
+           #:container
            #:button
            #:toggle-switch
-           )
-  )
+           ))
 
 ;; Dump site of the other stuff
 (uiop:define-package #:vy.engine
