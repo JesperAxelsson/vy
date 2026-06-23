@@ -82,7 +82,7 @@
 
 (declaim (inline pack-color))
 (defun pack-color (r g b a)
-  "Packs 4 8-bit color channles into a single 32-bit unsigned integer."
+  "Packs 4 8-bit color channels into a single 32-bit unsigned integer."
   (declare (type (unsigned-byte 8) r g b a)
            (optimize (speed 3) (safety 0)))
   (logior (ash r 24)
@@ -90,21 +90,20 @@
           (ash b  8)
           a))
 
-(defun update-primitive (pid x y w h &optional color (ctx *render-context*))
-  (with-rc (xs ys ws hs colors draw-list dirty-z-p id-map)
+(defun update-primitive (pid &key x y w h rel-x rel-y color (ctx *render-context*))
+  (with-rc (id-map xs ys ws hs rel-xs rel-ys colors dirty-z-p )
       ctx
-    
     (let* ((p-idx (slot-lookup id-map pid)))
 
       ;; Fill in the raw geometry data
-      (setf (aref xs p-idx) x)
-      (setf (aref ys p-idx) y)
-      (setf (aref ws p-idx) w)
-      (setf (aref hs p-idx) h)
-      
-      (when color
-        (setf (aref color p-idx) color))
-      
+      (when x     (setf (aref xs     p-idx) x))
+      (when y     (setf (aref ys     p-idx) y))
+      (when w     (setf (aref ws     p-idx) w))
+      (when h     (setf (aref hs     p-idx) h))
+      (when rel-x (setf (aref rel-xs p-idx) rel-x))
+      (when rel-y (setf (aref rel-ys p-idx) rel-y))
+      (when color (setf (aref colors p-idx) color))
+
       (setf dirty-z-p t)
       )))
 

@@ -27,26 +27,22 @@
 
 
 (defmethod handle-ui-event ((comp toggle-switch) (event (eql :mouse-down)))
-  (setf (switch-state comp)
-        (not (switch-state comp)))
-  (mark-dirty comp)
-  
-  (sync-switch-visuals comp)
+  ;; Toggle set state
+  (setf (switch-state comp) (not (switch-state comp)))
 
   (log:info "Switch mouse down ~A" (component-id comp))
+
+  (with-wc (id-map metadata dirty-p)
+      *widget-context*
+    (let* ((w-id (root-widget comp))
+           (w-idx (slot-lookup id-map w-id))
+           )
+      
+      (setf (getf (aref metadata w-idx) :is-on) (switch-state comp))
+      (setf (aref dirty-p w-idx) t)
+      ))
   
-  ;; Bubble!
-  (when (parent comp)
-    (handle-ui-event (parent comp) event)))
-
-
-
-(defun sync-switch-visuals (comp)
-  (let ((current-bg-color (if (switch-state comp)
-                              (switch-on-color comp)
-                              (switch-off-color comp))))
-          
-    (vy.widget::update-toggle-visuals (root-widget comp)
-                                      (switch-state comp)
-                                      (switch-width comp)
-                                      current-bg-color)))
+  ;; Bubble?!
+  ;; (when (parent comp)
+    ;; (handle-ui-event (parent comp) event))
+  )

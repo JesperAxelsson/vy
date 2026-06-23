@@ -294,7 +294,8 @@
         ))))
 
 (defun sync-widgets-to-renderer ()
-  (with-wc (count types xs ys ws hs first-primitive-ids dirty-p) 
+  (with-wc (count types xs ys ws hs first-primitive-ids dirty-p
+                  primitive-refs metadata)
       *widget-context*
     (dotimes (idx count)
       (when (aref dirty-p idx)
@@ -303,11 +304,13 @@
               (y (aref ys idx))
               (w (aref ws idx))
               (h (aref hs idx))
+              (meta (aref metadata       idx))
+              (refs (aref primitive-refs idx))
               )
 
           ;; Give widget a chance to update primitives
-          (if-let ((sync-cb (get-widget-callback type :sync)))
-            (funcall sync-cb idx x y w h))
+          (when-let ((sync-cb (get-widget-callback type :sync)))
+            (funcall sync-cb idx x y w h refs meta))
           
           (sync-primitive (aref first-primitive-ids idx)
                           x y w h)
@@ -387,34 +390,55 @@
                              &key (parent +null-id+)
                                   (component-id +null-id+))
   
-  (let* ((pad 3.0f0)
-         (knob-size (- h (* pad 2.0f0)))
-         (knob-x (if is-on (- w knob-size pad) pad))
-         (knob-y pad)
-         
-         (w-id  (allocate-widget :parent parent :component-id component-id))
-         (bg-prim (allocate-primitive 0.0 0.0 w h bg-color 1))
-         (knob-prim (allocate-primitive knob-x knob-y knob-size knob-size knob-color 2))
+  (let* ((w-id  (allocate-widget :parent parent :component-id component-id))
+         (bg-prim   (allocate-primitive 0.0 0.0 0.0 0.0 bg-color   1))
+         (knob-prim (allocate-primitive 0.0 0.0 0.0 0.0 knob-color 2))
          )
 
     ;; Link the primitives together
     (link-primitive bg-prim knob-prim)
 
     (with-wc (id-map first-primitive-ids component-ids
-                     xs ys ws hs req-ws req-hs)
+                     xs ys ws hs req-ws req-hs
+                     types primitive-refs metadata)
         *widget-context*
       (let ((w-idx (slot-lookup id-map w-id)))
+        ;; Core widget data for layout
         (setf (aref xs w-idx) 0.0)
         (setf (aref ys w-idx) 0.0)
         (setf (aref ws w-idx) w)
         (setf (aref hs w-idx) h)
         (setf (aref req-ws w-idx) w)
         (setf (aref req-hs w-idx) h)
- 
         (setf (aref first-primitive-ids w-idx) bg-prim)
+
+        ;; Add meta data
+        (setf (aref types w-idx) :toggle)
+        (setf (aref primitive-refs w-idx) (list :bg bg-prim :knob knob-prim))
+        (setf (aref metadata w-idx) (list :is-on is-on))
+        
+        ;; Link to component
+        (when component-id
+          (setf (aref component-ids w-idx) component-id))
+
         ))
     w-id
     ))
+
+(register-widget-callback 
+ :toggle :sync
+ (lambda (idx x y w h refs meta)
+   (declare (ignore idx x y))
+   (let* ((knob-lid (getf refs :knob))
+          (is-on    (getf meta :is-on)))
+     
+     (let* ((pad 3.0)
+            (knob-size (- h (* pad 2.0)))
+            (knob-rel-x (if is-on (- w knob-size pad) pad)))
+
+       (log:info "Knob rel-x y: ~A x ~A" knob-rel-x pad)
+       (update-primitive knob-lid :rel-x knob-rel-x :rel-y pad)))))
+
 
 
 (defun update-toggle-visuals (w-id is-on w bg-color)
