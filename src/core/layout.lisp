@@ -63,15 +63,33 @@
         
           (let ((final-width  (if (plusp child-count) req-width  (aref req-ws p-idx)))
                 (final-height (if (plusp child-count) req-height (aref req-hs p-idx))))
-            ;; Add padding
             
+            ;; Add padding
             (setf req-width  (+ req-width  pad-l pad-r))
             (setf req-height (+ req-height pad-t pad-b))
-
 
             (setf (aref req-ws p-idx) final-width
                   (aref req-hs p-idx) final-height))
           )))))
+
+
+(declaim (inline calculate-inner))
+(defun calculate-inner (idx actual-x actual-y actual-w actual-h)
+  (declare (type single-float actual-x actual-y actual-w actual-h)
+           (type physical-id))
+  (with-wc (pad-ls pad-rs pad-ts pad-bs)
+      *widget-context*
+
+    (let ((inner-x (+ actual-x (aref pad-ls idx)))
+          (inner-y (+ actual-y (aref pad-ts idx)))
+          (inner-w (max 0.0f0 (- actual-w 
+                                 (aref pad-ls idx)
+                                 (aref pad-rs idx))))
+          (inner-h (max 0.0f0 (- actual-h
+                                 (aref pad-ts idx)
+                                 (aref pad-bs idx)))))
+      
+      (values inner-x inner-y inner-w inner-h))))
 
 
 (defun arrange-tree (node-id actual-x actual-y actual-w actual-h)
@@ -79,8 +97,9 @@
            (type single-float actual-x actual-y actual-w actual-h))
 
   (with-wc (id-map dirty-p
-                   first-child-ids next-sibling-ids prev-sibling-ids
+                   first-child-ids 
                    xs ys ws hs 
+                   pad-ls pad-rs pad-ts pad-bs
                    req-ws req-hs gaps flex-grows
                    layout-masks)
       *widget-context*
@@ -114,59 +133,59 @@
       (when (null-id-p (aref first-child-ids p-idx))
         (return-from arrange-tree))
 
-      (multiple-value-bind (dir justify align)
-          (unpack-layout-mask (aref layout-masks p-idx))
+      ;; Setup the inner box (Content Area)
+      (multiple-value-bind (inner-x inner-y inner-w inner-h) 
+          (calculate-inner p-idx actual-x actual-y actual-w actual-h)
 
-        (ecase dir
+        (multiple-value-bind (dir justify align)
+            (unpack-layout-mask (aref layout-masks p-idx))
+
+          (ecase dir
                 
-          (#.+dir-absolute+
-           (do-children (c-lid c-idx p-idx)
-             (let ((c-x (aref xs     c-idx))
-                   (c-y (aref ys     c-idx))
-                   (c-w (aref req-ws c-idx))
-                   (c-h (aref req-hs c-idx))
-                   )
+            (#.+dir-absolute+
+             (do-children (c-lid c-idx p-idx)
                (arrange-tree c-lid
-                             (+ actual-x c-x)
-                             (+ actual-y c-y)
-                             c-w
-                             c-h
+                             (+ inner-x (aref xs c-idx))
+                             (+ inner-y (aref ys c-idx))
+                             (aref req-ws c-idx)
+                             (aref req-hs c-idx)
                              )
-               ))
-           )
+               )
+             )
 
-          (#.+dir-row+
-           (layout-direction p-idx t 
-                             justify align
-                             actual-x actual-y actual-w actual-h
-                             gaps flex-grows req-ws req-hs))
+            (#.+dir-row+
+             (layout-direction p-idx t 
+                               justify align
+                               inner-x inner-y inner-w inner-h
+                               gaps flex-grows req-ws req-hs)
+             )
                 
-          (#.+dir-col+
-           (layout-direction p-idx nil
-                             justify align
-                             actual-x actual-y actual-w actual-h
-                             gaps flex-grows req-ws req-hs)
-           )
-          )
-        ))))
+            (#.+dir-col+
+             (layout-direction p-idx nil
+                               justify align
+                               inner-x inner-y inner-w inner-h
+                               gaps flex-grows req-ws req-hs)
+             )
+            )
+          )))))
 
 
 
 ;; If we need some more speed we can use main-axis and cross-axis
 ;; and get rid of the if statements.
 (defun layout-direction (p-idx is-row-p justify-val align-val
-                         actual-x actual-y actual-w actual-h 
+                         inner-x inner-y inner-w inner-h 
                          gaps flex-grows req-ws req-hs)
-  (let* ((parent-gap (aref gaps p-idx))
-         (actual-main (if is-row-p actual-w actual-h))
-         (actual-cross (if is-row-p actual-h actual-w))
-         (req-mains (if is-row-p req-ws req-hs))
-         (req-crosses (if is-row-p req-hs req-ws))
+  (let* ((parent-gap  (aref gaps p-idx))
+         (inner-main  (if is-row-p inner-w inner-h))
+         (inner-cross (if is-row-p inner-h inner-w))
+         (req-mains   (if is-row-p req-ws  req-hs))
+         (req-crosses (if is-row-p req-hs  req-ws))
 
-         (left-over (max 0.0f0 (- actual-main (aref req-mains p-idx))))
+         (left-over (max 0.0f0 (- inner-main (aref req-mains p-idx))))
          (total-flex 0.0f0)
         
-         (cursor (if is-row-p actual-x actual-y)))
+         (cursor (if is-row-p inner-x inner-y)))
               
     (cond
       ;; Add #. reader macro later...
@@ -192,14 +211,14 @@
              
              ;; --- Align Logic ---
              (final-cross (if (= align-val +align-stretch+)
-                              actual-cross
+                              inner-cross
                               c-req-c))
              (cross-offset (cond 
-                             ((= align-val +align-end+)    (- actual-cross final-cross))
-                             ((= align-val +align-center+) (/  (- actual-cross final-cross) 2.0f0))
+                             ((= align-val +align-end+)    (- inner-cross final-cross))
+                             ((= align-val +align-center+) (/  (- inner-cross final-cross) 2.0f0))
                              (t 0.0f0)))
 
-             (cross-pos (+ (if is-row-p actual-y actual-x) cross-offset)))
+             (cross-pos (+ (if is-row-p inner-y inner-x) cross-offset)))
 
         ;; Route output
         (if is-row-p 
