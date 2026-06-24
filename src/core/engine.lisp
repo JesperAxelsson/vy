@@ -215,7 +215,7 @@
 
                          (when on-init
                            (setf (engine-root *engine*)
-                                 (funcall on-init (engine-root *engine*))))
+                                 (funcall on-init)))
                    
                          (run-window-loop *engine*)
                          ))
