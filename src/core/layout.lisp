@@ -7,12 +7,18 @@
   (with-wc (id-map
             first-child-ids next-sibling-ids
             xs ys ws hs 
+            pad-ls pad-rs pad-ts pad-bs
             req-ws req-hs gaps flex-grows
             layout-masks)
       *widget-context*
       
     ;; Consider using when-let to skip widget with from a bad generation
-    (let ((p-idx (slot-lookup id-map node-id)))
+    (let* ((p-idx (slot-lookup id-map node-id))
+           (pad-l (aref pad-ls p-idx))
+           (pad-r (aref pad-rs p-idx))
+           (pad-t (aref pad-ts p-idx))
+           (pad-b (aref pad-bs p-idx))
+           )
       (when (null p-idx) 
         (return-from measure-tree)) ;; Generational safety
 
@@ -47,7 +53,8 @@
                 (#.+dir-absolute+
                  (setf req-width  (max req-width  c-w))
                  (setf req-height (max req-height c-h)))
-                ))
+                )
+              )
             
             ;; Must increase after the loop so gap works as correctly
             (incf child-count)
@@ -56,6 +63,11 @@
         
           (let ((final-width  (if (plusp child-count) req-width  (aref req-ws p-idx)))
                 (final-height (if (plusp child-count) req-height (aref req-hs p-idx))))
+            ;; Add padding
+            
+            (setf req-width  (+ req-width  pad-l pad-r))
+            (setf req-height (+ req-height pad-t pad-b))
+
 
             (setf (aref req-ws p-idx) final-width
                   (aref req-hs p-idx) final-height))
@@ -156,12 +168,12 @@
         
          (cursor (if is-row-p actual-x actual-y)))
               
-             (cond
-               ;; Add #. reader macro later...
-               ((= justify-val +justify-end+)    (incf cursor left-over))
-               ;; Eh, compiler is acting up again :(
-               ;; ((= justify-val +justify-center+) (incf cursor (/ left-over 2.0f0)))
-               )
+    (cond
+      ;; Add #. reader macro later...
+      ((= justify-val +justify-end+)    (incf cursor left-over))
+      ;; Eh, compiler is acting up again :(
+      ;; ((= justify-val +justify-center+) (incf cursor (/ left-over 2.0f0)))
+      )
     
     ;; Pass 1: Sum up all the flex-grow values of the children 
     (do-children (c-lid c-idx p-idx)

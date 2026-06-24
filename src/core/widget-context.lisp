@@ -27,6 +27,18 @@
            (ys single-float 0.0)
            (ws single-float 0.0)
            (hs single-float 0.0)
+           
+           ;; Pad
+           (pad-ls single-float 0.0)
+           (pad-rs single-float 0.0)
+           (pad-ts single-float 0.0)
+           (pad-bs single-float 0.0)
+           
+           ;; Margin
+           (margin-ls single-float 0.0)
+           (margin-rs single-float 0.0)
+           (margin-ts single-float 0.0)
+           (margin-bs single-float 0.0)
 
            ;; Layout
            (req-ws        single-float 0.0)
