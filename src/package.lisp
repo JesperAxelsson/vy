@@ -9,17 +9,38 @@
 ;; survive live-code hot-reloads. Tying it all together is a Declarative DSL Macro 
 ;; that allows developers to write clean, nested UI templates which seamlessly compile 
 ;; down into blazing-fast DOD array instructions.
-
-;; State and Concurrency
-;; To completely eliminate the classic "main thread freeze," the framework relies on a 
-;; Two-Lane Event System. Transient visual interactions (like hovers, toggles, and local 
-;; UI signals) run synchronously on the UI thread using generic CLOS methods in a "props 
-;; down, events up" flow. Meanwhile, heavy application logic (like disk I/O) is routed
-;; through an asynchronous Actor-model message queue to a background thread. This background 
-;; thread updates a reactive domain store, safely pushing state mutations back to the UI loop. 
-;; This guarantees the 60 FPS layout engine is never blocked by application logic, while
-;; keeping the developer experience clean and intuitive.
-
+;; The tiers are:
+;; - Components - CLOS - Has one root widget but can have more if needed
+;; - Widgets    - SoA  - Has one root primitive but can store more in primitives-refs p-list
+;; - Primitives - SoA 
+;;
+;; The two base component are vy-component and vy-container
+;; 
+;; State of implementation
+;; - Rendering with Cairo
+;; - Basic flexbox layout
+;; - Basic layout system
+;;    - Some basic events can live with the widget
+;;    - More complex behavior that depend on state lives with components
+;; - Logical Tree (CLOS components): Storing use intent, heirarchy and state
+;; - Physical Tree (DOD widgets): 
+;; - Input & Hit-testing: Widget calls it's component
+;; - Event Bubbling: Components bubbles up its events to its parent
+;; - Dirty tracking in both widget and primitive
+;;
+;; TODO Phase 2:
+;; - Text rendering & Shaping
+;; - Clipping and scissoring
+;; - Scrolling
+;; - Focus & keyboard handling
+;; - Z-ordering & overlays, we already have basic support for z-ordering
+;; - Improved layout with padding and margins
+;;
+;; TODO: Phase 3:
+;; - Reactivity
+;; - Theming & Styling
+;; - Animations & transitions
+;; - Resource management
 
 ;; To get types:
 ;; Tool A: The declaim ftype (The Global Contract)
