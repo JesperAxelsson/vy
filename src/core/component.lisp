@@ -3,13 +3,24 @@
 
 ;; === Component ===
 
+(defvar *id-gen* 1)
+(defun generate-id ()
+  (incf *id-gen*)
+  *id-gen*)
 
 (defclass vy-component ()
-  ((id           :initform 0         :accessor component-id)
-   (root-widget  :initform +null-id+ :accessor root-widget)
-   (parent       :initform nil       :accessor parent)
-   (children     :initform nil       :accessor children)
+  ((id           :initform (generate-id) :accessor component-id)
+   (root-widget  :initform +null-id+     :accessor root-widget)
+   (parent       :initform nil           :accessor parent)
+   
+   ;; Nil mean "Auto/Flex"
+   (width        :initform nil           :accessor component-width  :initarg :width)
+   (height       :initform nil           :accessor component-height :initarg :height)
    ))
+
+(defclass vy-container (vy-component)
+  ((children     :initform nil           :accessor children :initarg :children))
+  )
 
 (defmethod initialize-instance :after ((component vy-component) &key)
   ;; (log:info "Init the think! ~A" *component-registry*)
@@ -23,25 +34,47 @@
 
 ;; === Generics === 
 
-(defgeneric build (vy-component parent-widget &key)
+(defgeneric mount (component parent-comp)
+  (:documentation "Recursively mount a component"))
+
+
+(defgeneric build (component parent-widget)
   (:documentation "Recursively build a component"))
 
 
-(defgeneric handle-ui-event (vy-component event)
+(defgeneric handle-ui-event (component event)
   (:documentation "Takes a fat event and handles it,
 return t   to stop propagation
 return nil to continue  propagation"))
 
 
-(defgeneric mark-dirty (vy-component)
+(defgeneric mark-dirty (component)
   (:documentation "Mark components widgets as dirty"))
 
 
-(defgeneric destroy (vy-component)
+(defgeneric destroy (component)
   (:documentation "Tears down component and free all children"))
 
 
 ;; === Base implementation === 
+
+(defmethod mount ((comp vy-component) parent-comp)
+  (log:info "Mounting: ~A" comp)
+  (setf (parent comp) parent-comp)
+  comp)
+
+(defmethod mount ((comp vy-container) parent-comp)
+  (call-next-method)
+  (loop for child in (children comp)
+        do (mount child comp))
+  
+  comp)
+
+(defmethod build :after ((comp vy-container) parent-widget)
+  (declare (ignore parent-widget))
+  (let ((parent-widget (root-widget comp)))
+    (loop for child in (children comp)
+          do (build child parent-widget))))
 
 (defmethod mark-dirty ((comp vy-component))
   (setf (widget-dirty-p (root-widget comp)) t))

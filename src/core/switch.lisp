@@ -2,21 +2,20 @@
 
 (defclass toggle-switch (vy-component)
   ((state      :initform nil        :accessor switch-state)
-   (width      :initform 60.0f0     :accessor switch-width)
-   (height     :initform 30.0f0     :accessor switch-height)
    (on-color   :initform #x00FF00FF :accessor switch-on-color)
    (off-color  :initform #x555555FF :accessor switch-off-color)
    (knob-color :initform #xFFFFFFFF :accessor switch-knob-color)
    ))
 
-(defmethod build ((comp toggle-switch) parent-widget &key)
-  (let ((current-bg-color (if (switch-state comp)
+(defmethod build ((comp toggle-switch) parent-widget)
+  (let ((w (or (component-width  comp) 60.0))
+        (h (or (component-height comp) 30.0))
+        (current-bg-color (if (switch-state comp)
                               (switch-on-color comp)
                               (switch-off-color comp)
                               )))
     (setf (root-widget comp) 
-          (create-toggle-widget (switch-width      comp)
-                                (switch-height     comp)
+          (create-toggle-widget w h
                                 current-bg-color
                                 (switch-knob-color comp)
                                 (switch-state      comp)

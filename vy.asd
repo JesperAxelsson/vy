@@ -34,9 +34,11 @@
 
                              (:file "core/render-context")
                              (:file "core/widget-registry")
-                             (:file "core/widget-context" :depends-on ("core/render-context"))
-                             (:file "core/toggle-widget"  :depends-on ("core/widget-context"))
-                             (:file "core/button-widget"  :depends-on ("core/widget-context"))
+                             (:file "core/widget-context"   :depends-on ("core/render-context"))
+                             (:file "core/toggle-widget"    :depends-on ("core/widget-context"))
+                             (:file "core/button-widget"    :depends-on ("core/widget-context"))
+                             (:file "core/container-widget" :depends-on ("core/widget-context"))
+
 
                              (:file "core/renderer")
                              
@@ -52,6 +54,7 @@
                              (:file "core/component")
 
                              ;; Temp, should not be here!
+                             (:file "core/window-root")
                              (:file "core/container")
                              (:file "core/button")
                              (:file "core/switch")

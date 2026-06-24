@@ -193,12 +193,13 @@
   )
 
 (defun sync-primitive (lid new-x new-y new-w new-h &optional (ctx *render-context*))
-  (sync-head-primitive lid new-x new-y new-w new-h ctx)
+  (when (valid-id-p lid)
+    (sync-head-primitive lid new-x new-y new-w new-h ctx)
   
-  (loop for prim-id = (next-primitive lid)
-        then (next-primitive prim-id)
-        while (valid-id-p prim-id)
-        do (sync-linked-primitive prim-id new-x new-y)))
+    (loop for prim-id = (next-primitive lid)
+          then (next-primitive prim-id)
+          while (valid-id-p prim-id)
+          do (sync-linked-primitive prim-id new-x new-y))))
 
 
 

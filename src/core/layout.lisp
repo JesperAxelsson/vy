@@ -2,14 +2,6 @@
 
 
 
-
-(defun test-tree ()
-  (let ((*widget-context* (create-widget-context))
-        (*render-context* (create-render-context))
-        )
-    (vy.layout:measure-tree (vy.core:test-widgets))))
-
-
 (defun measure-tree (node-id)
   (declare (type logical-id node-id))
   (with-wc (id-map
@@ -68,14 +60,6 @@
             (setf (aref req-ws p-idx) final-width
                   (aref req-hs p-idx) final-height))
           )))))
-
-(defun test-tree-layout ()
-  (let* ((*widget-context* (create-widget-context))
-         (*render-context* (create-render-context))
-         (node-id (vy.core:test-widgets))
-         )
-    (vy.layout:measure-tree node-id)
-    (vy.layout:arrange-tree node-id 0.0 0.0 510.0 301.0)))
 
 
 (defun arrange-tree (node-id actual-x actual-y actual-w actual-h)

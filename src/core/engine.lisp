@@ -213,14 +213,9 @@
 
                          (setf *engine* (make-instance 'vy-engine :window window :renderer renderer ))
 
-                         (setf (engine-root *engine*)
-                               (create-solid-widget 0.0 0.0 (float width) (float height) (pack-color 12 12 12 255)
-                                                    :direction +dir-row+
-                                                    :flex-grow 1.0))
-
-                         ;; (log:info "Root start id: ~A" (engine-root *engine*))
                          (when on-init
-                           (funcall on-init (engine-root *engine*)))
+                           (setf (engine-root *engine*)
+                                 (funcall on-init (engine-root *engine*))))
                    
                          (run-window-loop *engine*)
                          ))
@@ -261,8 +256,8 @@
       )))
 
 
-(defun print-state ()
-  (format t "Widgets: ~A | Primitives: ~A~%" 
-          (vy.widget::wc-count *widget-context*)
-          (vy.render-context::rc-count *render-context*)))
+;; (defun print-state ()
+  ;; (format t "Widgets: ~A | Primitives: ~A~%" 
+          ;; (vy.widget::wc-count *widget-context*)
+          ;; (vy.render-context::rc-count *render-context*)))
 

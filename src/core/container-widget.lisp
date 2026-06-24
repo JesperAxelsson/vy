@@ -9,6 +9,11 @@
                                      (direction +dir-row+)
                                      (justify   +justify-start+)
                                      (align     +align-start+))
+  (assert (not (null w)) () "w swould not be null")
+  (assert (not (null h)) () "h should not be null")
+  (assert (not (null parent)) () "parent sparentould not be null")
+  (assert (not (null component-id)) () "component-id scomponent-idould not be null")
+  
   (let* ((w-id (allocate-widget :parent parent
                                 :component-id component-id)))
     (with-wc (id-map dirty-p types

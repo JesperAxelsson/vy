@@ -200,12 +200,17 @@
   (:export #:*component-registry*
            #:component-registry
            #:lookup-component
-           #:build
            #:handle-ui-event
            #:mark-dirty
+           #:root-widget
+
+           ;; Lifetime events
+           #:mount
+           #:build
 
            ;; Components
-           #:container
+           #:window-root
+           #:row
            #:button
            #:toggle-switch
            ))
@@ -221,6 +226,7 @@
         #:vy.utils
         #:vy.slot-map ;; Just for format-id, should move it to a better place
         #:vy.component
+
         )
   (:export #:*engine*
            #:start-engine)
@@ -246,7 +252,6 @@
         #:vy.engine
         )
   (:export #:start-app
-           #:test-widgets
            #:clear-ui
            #:*root-widget*))
 
