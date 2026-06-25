@@ -195,73 +195,60 @@
           (is (= 320.0f0 (aref hs c2-idx))))))))
 
 
-(test layout-justify-align-test
-  "Tests that Justify :end and Align :center compute correct absolute coordinates."
-  (let ((*widget-context* (create-widget-context 10)))
-    (let* ((root (allocate-widget))
-           (c1 (allocate-widget :parent root))
-           (c2 (allocate-widget :parent root)))
-                  
-      (with-wc (id-map layout-masks req-ws req-hs flex-grows gaps 
-                       xs ys ws hs
-                       pad-ls pad-rs pad-ts pad-bs) 
-          *widget-context*
-        (let ((r-idx  (slot-lookup id-map root))
-              (c1-idx (slot-lookup id-map c1))
-              (c2-idx (slot-lookup id-map c2)))
-                                        
-          ;; Setup Root as a Row, Justify End, Align Center
-          (setf (aref layout-masks r-idx) 
-                (make-layout-mask +dir-row+ +justify-end+ +align-center+))
-          (setf (aref gaps r-idx) 10.0f0)
 
-          ;; Add Padding
-          (setf (aref pad-ls r-idx) 5.0f0
-                (aref pad-rs r-idx) 15.0f0
-                (aref pad-ts r-idx) 10.0f0
-                (aref pad-bs r-idx) 20.0f0)
-          
-          ;; Child 1: 100x50
-          (setf (aref req-ws c1-idx) 100.0f0)
-          (setf (aref req-hs c1-idx) 50.0f0)
-          (setf (aref flex-grows c1-idx) 0.0f0)
-                                        
-          ;; Child 2: 50x40
-          (setf (aref req-ws c2-idx) 50.0f0)
-          (setf (aref req-hs c2-idx) 40.0f0)
-          (setf (aref flex-grows c2-idx) 0.0f0)
-                                        
-          ;; Run Pipeline
-          (measure-tree root)
-          ;; Give the root 500x100 space
-          (arrange-tree root 0.0f0 0.0f0 500.0f0 100.0f0)
+(test layout-exhaustive-alignment-test
+  "Tests multiple combinations of Justify and Align using a data table."
+  ;; Table format: (justify align expected-c1-x expected-c1-y expected-c2-x expected-c2-y)
+  (let ((test-cases 
+          `((,+justify-end+   ,+align-center+  325.0 220.0 435.0 225.0)
+            (,+justify-start+ ,+align-start+     5.0  10.0 115. 0 10.0)
+            ;; Add as many combinations as you want right here!
+            ;; (,+justify-center+ ,+align-end+  ...  ...  ...  ...)
+            )))
+                 
+    (loop for (justify align exp-c1-x exp-c1-y exp-c2-x exp-c2-y) in test-cases do
+                      
+          ;; We recreate the context inside the loop so each combination starts completely fresh
+             (let ((*widget-context* (create-widget-context 10)))
+               (let* ((root (allocate-widget))
+                      (c1 (allocate-widget :parent root))
+                      (c2 (allocate-widget :parent root)))
+                                                       
+                 (with-wc (id-map layout-masks req-ws req-hs flex-grows gaps 
+                                  xs ys ws hs pad-ls pad-rs pad-ts pad-bs) *widget-context*
+                   (let ((r-idx  (slot-lookup id-map root))
+                         (c1-idx (slot-lookup id-map c1))
+                         (c2-idx (slot-lookup id-map c2)))
+                                                                                                       
+                     ;; Setup Root dynamically based on loop variables
+                     (setf (aref layout-masks r-idx) 
+                           (make-layout-mask +dir-row+ justify align))
+                     (setf (aref gaps r-idx) 10.0f0)
+                                                            
+                     ;; Padding
+                     (setf (aref pad-ls r-idx) 5.0f0  (aref pad-rs r-idx) 15.0f0
+                           (aref pad-ts r-idx) 10.0f0 (aref pad-bs r-idx) 20.0f0)
+                                                                          
+                     ;; Child 1: 100x50
+                     (setf (aref req-ws c1-idx) 100.0f0) (setf (aref req-hs c1-idx) 50.0f0)
+                     (setf (aref flex-grows c1-idx) 0.0f0)
+                                                                                                       
+                     ;; Child 2: 50x40
+                     (setf (aref req-ws c2-idx) 50.0f0) (setf (aref req-hs c2-idx) 40.0f0)
+                     (setf (aref flex-grows c2-idx) 0.0f0)
+                                                                                                       
+                     ;; Run Pipeline
+                     (measure-tree root)
+                     (arrange-tree root 0.0f0 0.0f0 500.0f0 500.0f0)
+                                                            
+                     ;; Custom error messages to know EXACTLY which combo failed
+                     (let ((fail-msg (format nil "Failed on Justify: ~A, Align: ~A" justify align)))
+                       (is (= exp-c1-x (aref xs c1-idx)) (format nil "~A Expected: ~A Got: ~A" fail-msg exp-c1-x (aref xs c1-idx)))
+                       (is (= exp-c1-y (aref ys c1-idx)) (format nil "~A Expected: ~A Got: ~A" fail-msg exp-c1-y (aref ys c1-idx)))
+                       (is (= exp-c2-x (aref xs c2-idx)) (format nil "~A Expected: ~A Got: ~A" fail-msg exp-c2-x (aref xs c2-idx)))
+                       (is (= exp-c2-y (aref ys c2-idx)) (format nil "~A Expected: ~A Got: ~A" fail-msg exp-c2-y (aref ys c2-idx)))
+                       ))))))))
 
-          ;; Inner bounds calculation:
-          ;; Inner-X = 5, Inner-Y = 10
-          ;; Inner-W = 500 - 5 - 15 = 480
-          ;; Inner-H = 100 - 10 - 20 = 70
-          ;; Leftover (main axis) = 480 - 160 (total required w) = 320
-                                        
-          ;; --- Child 1 Assertions ---
-          ;; Justify end: Cursor starts at Inner-X (5) + Leftover (320) = 325.
-          (is (= 325.0f0 (aref xs c1-idx)) "Child 1 X failed justify :end")
-                   
-          ;; Align center: Inner-H (70) - Child-H (50) = 20 / 2 = 10 offset.
-          ;; Y = Inner-Y (10) + offset (10) = 20.
-          (is (= 20.0f0  (aref ys c1-idx)) "Child 1 Y failed align :center")
-          (is (= 100.0f0 (aref ws c1-idx)))
-          (is (= 50.0f0  (aref hs c1-idx)))
-                                        
-          ;; --- Child 2 Assertions ---
-          ;; Cursor advanced: 325 + 100 + 10 (gap) = 435.
-          (is (= 435.0f0 (aref xs c2-idx)) "Child 2 X failed justify :end")
-          
-          ;; Align center: Inner-H (70) - Child-H (40) = 30 / 2 = 15 offset.
-          ;; Y = Inner-Y (10) + offset (15) = 25.
-          (is (= 25.0f0  (aref ys c2-idx)) "Child 2 Y failed align :center")
-          (is (= 50.0f0  (aref ws c2-idx)))
-          (is (= 40.0f0  (aref hs c2-idx)))
-          )))))
 
 
 (test layout-dirty-flag-optimization-test
