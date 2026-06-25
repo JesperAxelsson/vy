@@ -72,6 +72,7 @@
            (c2 (allocate-widget :parent root)))
       
       (with-wc (id-map layout-masks req-ws req-hs flex-grows gaps xs ys ws hs
+                       rel-xs rel-ys
                        pad-ls pad-rs pad-ts pad-bs)
           *widget-context*
         (let ((r-idx  (slot-lookup id-map root))
@@ -112,16 +113,16 @@
           ;; --- Child 1 Assertions (Static) ---
           ;; X should be pushed by pad-l (10). Y pushed by pad-t (5).
           ;; Height should stretch to inner height (80).
-          (is (= 10.0f0  (aref xs c1-idx)))
-          (is (= 5.0f0   (aref ys c1-idx)))
+          (is (= 10.0f0  (aref rel-xs c1-idx)))
+          (is (= 5.0f0   (aref rel-ys c1-idx)))
           (is (= 100.0f0 (aref ws c1-idx)))
           (is (= 80.0f0  (aref hs c1-idx)))
           
           ;; --- Child 2 Assertions (Flex) ---
           ;; Width = 50 (base) + 310 (flex) = 360.
           ;; X coordinate = Inner-X (10) + Child 1 Width (100) + Gap (10) = 120.
-          (is (= 120.0f0 (aref xs c2-idx)))
-          (is (= 5.0f0   (aref ys c2-idx)))
+          (is (= 120.0f0 (aref rel-xs c2-idx)))
+          (is (= 5.0f0   (aref rel-ys c2-idx)))
           (is (= 360.0f0 (aref ws c2-idx)))
           (is (= 80.0f0  (aref hs c2-idx)))
           )))))
@@ -135,7 +136,9 @@
            (c2 (allocate-widget :parent root)))
                   
       (with-wc (id-map layout-masks req-ws req-hs flex-grows gaps xs ys ws hs 
-                       pad-ls pad-rs pad-ts pad-bs) *widget-context*
+                       rel-xs rel-ys
+                       pad-ls pad-rs pad-ts pad-bs) 
+          *widget-context*
         (let ((r-idx  (slot-lookup id-map root))
               (c1-idx (slot-lookup id-map c1))
               (c2-idx (slot-lookup id-map c2)))
@@ -181,16 +184,16 @@
           ;; --- Child 1 Assertions (Static) ---
           ;; X should be pushed by pad-l (5). Y pushed by pad-t (10).
           ;; Width should stretch to Inner Width (190). Height stays at 50.
-          (is (= 5.0f0   (aref xs c1-idx)))
-          (is (= 10.0f0  (aref ys c1-idx)))
-          (is (= 190.0f0 (aref ws c1-idx)))
-          (is (= 50.0f0  (aref hs c1-idx)))
+          (is (= 5.0f0   (aref rel-xs c1-idx)))
+          (is (= 10.0f0  (aref rel-ys c1-idx)))
+          (is (= 190.0f0 (aref ws     c1-idx)))
+          (is (= 50.0f0  (aref hs     c1-idx)))
                                         
           ;; --- Child 2 Assertions (Flex) ---
           ;; X matches child 1 (5). Y = C1_Y (10) + C1_H (50) + Gap (10) = 70.
           ;; Width stretches to 190. Height = Base (40) + Flex (280) = 320.
-          (is (= 5.0f0   (aref xs c2-idx)))
-          (is (= 70.0f0  (aref ys c2-idx)))
+          (is (= 5.0f0   (aref rel-xs c2-idx)))
+          (is (= 70.0f0  (aref rel-ys c2-idx)))
           (is (= 190.0f0 (aref ws c2-idx)))
           (is (= 320.0f0 (aref hs c2-idx))))))))
 
@@ -201,7 +204,7 @@
   ;; Table format: (justify align expected-c1-x expected-c1-y expected-c2-x expected-c2-y)
   (let ((test-cases 
           `((,+justify-end+   ,+align-center+  325.0 220.0 435.0 225.0)
-            (,+justify-start+ ,+align-start+     5.0  10.0 115. 0 10.0)
+            (,+justify-start+ ,+align-start+     5.0  10.0 115.0  10.0)
             ;; Add as many combinations as you want right here!
             ;; (,+justify-center+ ,+align-end+  ...  ...  ...  ...)
             )))
@@ -215,6 +218,7 @@
                       (c2 (allocate-widget :parent root)))
                                                        
                  (with-wc (id-map layout-masks req-ws req-hs flex-grows gaps 
+                                  rel-xs rel-ys
                                   xs ys ws hs pad-ls pad-rs pad-ts pad-bs) *widget-context*
                    (let ((r-idx  (slot-lookup id-map root))
                          (c1-idx (slot-lookup id-map c1))
@@ -243,10 +247,10 @@
                                                             
                      ;; Custom error messages to know EXACTLY which combo failed
                      (let ((fail-msg (format nil "Failed on Justify: ~A, Align: ~A" justify align)))
-                       (is (= exp-c1-x (aref xs c1-idx)) (format nil "~A Expected: ~A Got: ~A" fail-msg exp-c1-x (aref xs c1-idx)))
-                       (is (= exp-c1-y (aref ys c1-idx)) (format nil "~A Expected: ~A Got: ~A" fail-msg exp-c1-y (aref ys c1-idx)))
-                       (is (= exp-c2-x (aref xs c2-idx)) (format nil "~A Expected: ~A Got: ~A" fail-msg exp-c2-x (aref xs c2-idx)))
-                       (is (= exp-c2-y (aref ys c2-idx)) (format nil "~A Expected: ~A Got: ~A" fail-msg exp-c2-y (aref ys c2-idx)))
+                       (is (= exp-c1-x (aref rel-xs c1-idx)) (format nil "~A Expected: ~A Got: ~A" fail-msg exp-c1-x (aref rel-xs c1-idx)))
+                       (is (= exp-c1-y (aref rel-ys c1-idx)) (format nil "~A Expected: ~A Got: ~A" fail-msg exp-c1-y (aref rel-ys c1-idx)))
+                       (is (= exp-c2-x (aref rel-xs c2-idx)) (format nil "~A Expected: ~A Got: ~A" fail-msg exp-c2-x (aref rel-xs c2-idx)))
+                       (is (= exp-c2-y (aref rel-ys c2-idx)) (format nil "~A Expected: ~A Got: ~A" fail-msg exp-c2-y (aref rel-ys c2-idx)))
                        ))))))))
 
 
@@ -274,4 +278,87 @@
                                         
           ;; 4. Check the optimization!
           (is (eq nil (aref dirty-p r-idx)) "Optimization failed: Widget was needlessly marked dirty!"))))))
+
+
+(test transform-and-clip-tree-test
+  "Tests that relative coordinates are converted to absolute, and generational AABB clipping is correct."
+  (let ((*widget-context* (create-widget-context 10)))
+    ;; Setup the Tree Topology
+    ;; Root
+    ;;  |- Parent
+    ;;  |   |- Child
+    ;;  |   |   |- Grandchild
+    ;;  |   |- Hidden-Child (Out of bounds)
+    (let* ((root         (allocate-widget))
+           (parent       (allocate-widget :parent root))
+           (child        (allocate-widget :parent parent))
+           (grandchild   (allocate-widget :parent child))
+           (hidden-child (allocate-widget :parent parent)))
+      
+      (with-wc (id-map 
+                rel-xs rel-ys ws hs 
+                xs ys clip-xs clip-ys clip-ws clip-hs)
+          *widget-context*
+        (let ((r-idx  (slot-lookup id-map root))
+              (p-idx  (slot-lookup id-map parent))
+              (c-idx  (slot-lookup id-map child))
+              (g-idx  (slot-lookup id-map grandchild))
+              (h-idx  (slot-lookup id-map hidden-child)))
+          
+          ;; 1. Inject the Relative Coordinates & Sizes (Mocking layout output)
+          
+          ;; Root: 500x500 screen
+          (setf (aref rel-xs r-idx)   0.0f0 (aref rel-ys r-idx)   0.0f0 
+                (aref ws r-idx)     500.0f0 (aref hs r-idx)     500.0f0)
+          
+          ;; Parent: 100x100 box, placed at 50,50 inside Root
+          (setf (aref rel-xs p-idx)  50.0f0 (aref rel-ys p-idx)  50.0f0 
+                (aref ws p-idx)     100.0f0 (aref hs p-idx)     100.0f0)
+          
+          ;; Child: 100x100 box, placed at 50,50 inside Parent (Hangs off right/bottom)
+          (setf (aref rel-xs c-idx)  50.0f0 (aref rel-ys c-idx)  50.0f0 
+                (aref ws c-idx)     100.0f0 (aref hs c-idx)     100.0f0)
+          
+          ;; Grandchild: 100x100 box, placed at 10,10 inside Child (Hangs even further off)
+          (setf (aref rel-xs g-idx)  10.0f0 (aref rel-ys g-idx)  10.0f0 
+                (aref ws g-idx)     100.0f0 (aref hs g-idx)     100.0f0)
+
+          ;; Hidden-Child: Placed at 200,200 inside Parent (Completely outside Parent's 100x100 bound)
+          (setf (aref rel-xs h-idx) 200.0f0 (aref rel-ys h-idx) 200.0f0 
+                (aref ws h-idx)      50.0f0 (aref hs h-idx)      50.0f0)
+
+          ;; 2. Run the Transform and Clip Pass!
+          ;; We feed it the ultimate screen boundary (0,0 to 500,500)
+          (transform-and-clip-tree root 0.0f0 0.0f0 0.0f0 0.0f0 500.0f0 500.0f0)
+          
+          ;; 3. Assert Absolute Coordinates
+          (is (=  50.0f0 (aref xs p-idx)) "Parent absolute X is incorrect")
+          (is (=  50.0f0 (aref ys p-idx)) "Parent absolute Y is incorrect")
+          
+          (is (= 100.0f0 (aref xs c-idx)) "Child absolute X is incorrect")
+          (is (= 100.0f0 (aref ys c-idx)) "Child absolute Y is incorrect")
+          
+          (is (= 110.0f0 (aref xs g-idx)) "Grandchild absolute X is incorrect")
+          (is (= 110.0f0 (aref ys g-idx)) "Grandchild absolute Y is incorrect")
+
+          ;; 4. Assert Clipping Coordinates
+          ;; Parent should be unclipped (fully inside screen 500x500)
+          (is (=  50.0f0 (aref clip-xs p-idx)) "Parent clip X is incorrect")
+          (is (= 100.0f0 (aref clip-ws p-idx)) "Parent clip width should be unclipped")
+
+          ;; Child should be sliced exactly in half by Parent's boundary
+          (is (= 100.0f0 (aref clip-xs c-idx)) "Child clip X is incorrect")
+          (is (= 100.0f0 (aref clip-ys c-idx)) "Child clip Y is incorrect")
+          (is (=  50.0f0 (aref clip-ws c-idx)) "Child clip width should be sliced by parent")
+          (is (=  50.0f0 (aref clip-hs c-idx)) "Child clip height should be sliced by parent")
+
+          ;; Grandchild should be severely sliced by Child's ALREADY sliced boundary
+          (is (= 110.0f0 (aref clip-xs g-idx)) "Grandchild clip X is incorrect")
+          (is (= 110.0f0 (aref clip-ys g-idx)) "Grandchild clip Y is incorrect")
+          (is (=  40.0f0 (aref clip-ws g-idx)) "Grandchild clip width should be constrained to 40")
+          (is (=  40.0f0 (aref clip-hs g-idx)) "Grandchild clip height should be constrained to 40")
+
+          ;; Hidden-child should be completely clamped to 0 width/height
+          (is (=   0.0f0 (aref clip-ws h-idx)) "Hidden-Child width must clamp to 0.0")
+          (is (=   0.0f0 (aref clip-hs h-idx)) "Hidden-Child height must clamp to 0.0"))))))
 

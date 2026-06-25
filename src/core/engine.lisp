@@ -24,6 +24,11 @@
   ;; (log:info "Update ui! ~Ax~A ~%" (float window-width) (float window-height))
   (measure-tree root)
   (arrange-tree root 0.0 0.0 (float window-width) (float window-height))
+  (transform-and-clip-tree root 
+                           0.0 0.0
+                           0.0 0.0
+                           (float window-width) (float window-height))
+
   )
 
 (defun render-engine-frame (window renderer)

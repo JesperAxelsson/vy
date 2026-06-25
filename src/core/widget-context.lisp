@@ -27,7 +27,17 @@
            (ys single-float 0.0)
            (ws single-float 0.0)
            (hs single-float 0.0)
+
+           ;; Relative positions
+           (rel-xs single-float 0.0)
+           (rel-ys single-float 0.0)
            
+           ;; Clip
+           (clip-xs single-float 0.0)
+           (clip-ys single-float 0.0)
+           (clip-ws single-float 0.0)
+           (clip-hs single-float 0.0)
+
            ;; Pad
            (pad-ls single-float 0.0)
            (pad-rs single-float 0.0)

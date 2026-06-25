@@ -92,13 +92,14 @@
       (values inner-x inner-y inner-w inner-h))))
 
 
-(defun arrange-tree (node-id actual-x actual-y actual-w actual-h)
+(defun arrange-tree (node-id rel-x rel-y actual-w actual-h)
   (declare (type logical-id node-id)
-           (type single-float actual-x actual-y actual-w actual-h))
+           (type single-float rel-x rel-y actual-w actual-h))
 
   (with-wc (id-map dirty-p
                    first-child-ids 
                    xs ys ws hs 
+                   rel-xs rel-ys
                    pad-ls pad-rs pad-ts pad-bs
                    req-ws req-hs gaps flex-grows
                    layout-masks)
@@ -110,21 +111,21 @@
         (return-from arrange-tree)) ;; Generational safety
 
       ;; Fetch the old geometry
-      (let ((old-x (aref xs p-idx))
-            (old-y (aref ys p-idx))
+      (let ((old-x (aref rel-xs p-idx))
+            (old-y (aref rel-ys p-idx))
             (old-w (aref ws p-idx))
             (old-h (aref hs p-idx)))
                       
         ;; Only write and mark dirty if something ACTUALLY changed
-        (unless (and (= old-x actual-x)
-                     (= old-y actual-y)
+        (unless (and (= old-x rel-x)
+                     (= old-y rel-y)
                      (= old-w actual-w)
                      (= old-h actual-h))
                                   
-          (setf (aref xs p-idx) actual-x
-                (aref ys p-idx) actual-y
-                (aref ws p-idx) actual-w
-                (aref hs p-idx) actual-h
+          (setf (aref rel-xs p-idx) rel-x
+                (aref rel-ys p-idx) rel-y
+                (aref ws     p-idx) actual-w
+                (aref hs     p-idx) actual-h
                 
                 ;; Tell the sync loop to push this to the GPU.
                 (aref dirty-p p-idx) t)))
@@ -135,7 +136,7 @@
 
       ;; Setup the inner box (Content Area)
       (multiple-value-bind (inner-x inner-y inner-w inner-h) 
-          (calculate-inner p-idx actual-x actual-y actual-w actual-h)
+          (calculate-inner p-idx 0.0 0.0 actual-w actual-h)
 
         (multiple-value-bind (dir justify align)
             (unpack-layout-mask (aref layout-masks p-idx))
@@ -225,3 +226,55 @@
         (incf cursor (+ final-main parent-gap))
         ))))
 
+
+(defun transform-and-clip-tree (node-id parent-abs-x parent-abs-y
+                                parent-clip-x parent-clip-y 
+                                parent-clip-w parent-clip-h)
+  (declare (type logical-id node-id)
+           (type single-float parent-abs-x parent-abs-y 
+                 parent-clip-x parent-clip-y 
+                 parent-clip-w parent-clip-h))
+  
+  (with-wc (id-map first-child-ids 
+                   rel-xs rel-ys xs ys ws hs 
+                   clip-xs clip-ys clip-ws clip-hs)
+      *widget-context*
+   
+    (let ((p-idx (slot-lookup id-map node-id)))
+      (when (null p-idx) 
+        ;; (log:error "Got the wrong generation in arrange-tree!")
+        (return-from transform-and-clip-tree)) ;; Generational safety
+
+      (let* ((my-abs-x (+ parent-abs-x (aref rel-xs p-idx)))
+             (my-abs-y (+ parent-abs-y (aref rel-ys p-idx)))
+             (my-w (aref ws p-idx))
+             (my-h (aref hs p-idx))
+            
+             (cx (max my-abs-x parent-clip-x))
+             (cy (max my-abs-y parent-clip-y))
+             (c-right  (min (+ my-abs-x my-w) (+ parent-clip-x parent-clip-w)))
+             (c-bottom (min (+ my-abs-y my-h) (+ parent-clip-y parent-clip-h)))
+
+             (cw (max 0.0f0 (- c-right  cx)))
+             (ch (max 0.0f0 (- c-bottom cy)))
+
+             )
+        (setf (aref xs p-idx) my-abs-x
+              (aref ys p-idx) my-abs-y
+              (aref clip-xs p-idx) cx
+              (aref clip-ys p-idx) cy
+              (aref clip-ws p-idx) cw
+              (aref clip-hs p-idx) ch)
+
+        (when (null-id-p (aref first-child-ids p-idx))
+          (return-from transform-and-clip-tree))
+        
+        ;; Save for Rendering and hit-testing
+        (setf (aref xs p-idx)
+              (aref ys p-idx))
+        
+        (do-children (c-lid c-idx p-idx)
+          (transform-and-clip-tree c-lid 
+                                   my-abs-x my-abs-y
+                                   cx cy cw ch))
+        ))))

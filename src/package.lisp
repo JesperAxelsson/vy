@@ -210,6 +210,7 @@
         )
   (:export #:measure-tree
            #:arrange-tree
+           #:transform-and-clip-tree
            ))
 
 (uiop:define-package #:vy.component
