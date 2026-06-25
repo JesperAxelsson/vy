@@ -65,8 +65,8 @@
                 (final-height (if (plusp child-count) req-height (aref req-hs p-idx))))
             
             ;; Add padding
-            (setf req-width  (+ req-width  pad-l pad-r))
-            (setf req-height (+ req-height pad-t pad-b))
+            (incf final-width  (+ pad-l pad-r))
+            (incf final-height (+ pad-t pad-b))
 
             (setf (aref req-ws p-idx) final-width
                   (aref req-hs p-idx) final-height))
@@ -156,15 +156,17 @@
             (#.+dir-row+
              (layout-direction p-idx t 
                                justify align
-                               inner-x inner-y inner-w inner-h
+                               inner-x inner-y inner-h 
+                               actual-w 
                                gaps flex-grows req-ws req-hs)
              )
                 
             (#.+dir-col+
              (layout-direction p-idx nil
                                justify align
-                               inner-x inner-y inner-w inner-h
-                               gaps flex-grows req-ws req-hs)
+                               inner-y inner-x inner-w
+                               actual-h
+                               gaps flex-grows req-hs req-ws)
              )
             )
           )))))
@@ -174,24 +176,18 @@
 ;; If we need some more speed we can use main-axis and cross-axis
 ;; and get rid of the if statements.
 (defun layout-direction (p-idx is-row-p justify-val align-val
-                         inner-x inner-y inner-w inner-h 
-                         gaps flex-grows req-ws req-hs)
+                         main-start cross-start inner-cross
+                         actual-main 
+                         gaps flex-grows req-mains req-crosses)
   (let* ((parent-gap  (aref gaps p-idx))
-         (inner-main  (if is-row-p inner-w inner-h))
-         (inner-cross (if is-row-p inner-h inner-w))
-         (req-mains   (if is-row-p req-ws  req-hs))
-         (req-crosses (if is-row-p req-hs  req-ws))
-
-         (left-over (max 0.0f0 (- inner-main (aref req-mains p-idx))))
+         (left-over (max 0.0f0 (- actual-main (aref req-mains p-idx))))
          (total-flex 0.0f0)
-        
-         (cursor (if is-row-p inner-x inner-y)))
+         (cursor main-start))
               
     (cond
       ;; Add #. reader macro later...
       ((= justify-val +justify-end+)    (incf cursor left-over))
-      ;; Eh, compiler is acting up again :(
-      ;; ((= justify-val +justify-center+) (incf cursor (/ left-over 2.0f0)))
+      ((= justify-val +justify-center+) (incf cursor (/ left-over 2.0f0)))
       )
     
     ;; Pass 1: Sum up all the flex-grow values of the children 
@@ -218,7 +214,7 @@
                              ((= align-val +align-center+) (/  (- inner-cross final-cross) 2.0f0))
                              (t 0.0f0)))
 
-             (cross-pos (+ (if is-row-p inner-y inner-x) cross-offset)))
+             (cross-pos (+ cross-start cross-offset)))
 
         ;; Route output
         (if is-row-p 
