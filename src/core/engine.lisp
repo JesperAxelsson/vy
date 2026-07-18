@@ -4,13 +4,15 @@
 ;; === Vars ===
 
 (defclass vy-engine ()
-  ((window       :initform nil       :accessor engine-window  :initarg :window)
+  ((window       :initform nil       :accessor engine-window   :initarg :window)
    (renderer     :initform nil       :accessor engine-renderer :initarg :renderer)
    (running-p    :initform t         :accessor engine-running-p)
    (root-widget  :initform +null-id+ :accessor engine-root)
    (hover-widget :initform +null-id+ :accessor engine-hover)
    (state-widget :initform nil       :accessor engine-state)
 
+   (init-fn-sym  :initform nil       :accessor engine-init-fn-sym :initarg :init-fn-sym)
+   (init-fn-ptr  :initform nil       :accessor engine-init-fn-ptr :initarg :init-fn-ptr)
    ))
 
 (defvar *engine* nil)
@@ -33,7 +35,7 @@
 
 (defun render-engine-frame (window renderer)
   "Handles resize detection and visual rendering."
-  (let ((log-w (glfw:width window))
+  (let ((log-w (glfw:width  window))
         (log-h (glfw:height window)))
 
     (match (glfw:framebuffer-size window)
@@ -93,7 +95,18 @@
 
 (defun engine-tick (engine)
   "Executes one complete frame of the pipeline"
-  ;; (log:info "We got widget-context? ~A" *render-context*)
+
+  ;; (log:info "Sym: ~A" (engine-init-fn-sym engine))
+  
+  ;; Hot reloading!
+  (when-let ((fn-sym (engine-init-fn-sym engine)))
+    (let ((current-ptr (fdefinition fn-sym)))
+      (when (not (eq current-ptr (engine-init-fn-ptr engine)))
+        (log:info "Hot-reload detected on ~A!" fn-sym)
+        (setf (engine-init-fn-ptr engine) current-ptr)
+        (let ((new-app (funcall current-ptr)))
+          (rebuild-topology engine new-app)))))
+  
   (let* ((win   (engine-window   engine))
          (ren   (engine-renderer engine))
          (mx (mouse-x      win))
@@ -108,12 +121,12 @@
     ;; UI stuff
     
     (when (and state (not md))
-        (when-let ((comp (lookup-component-by-widget new-hover)))
-          (handle-ui-event comp :mouse-up)))
+      (when-let ((comp (lookup-component-by-widget new-hover)))
+        (handle-ui-event comp :mouse-up)))
 
     (when (and (not state) md)
-        (when-let ((comp (lookup-component-by-widget new-hover)))
-          (handle-ui-event comp :mouse-down)))
+      (when-let ((comp (lookup-component-by-widget new-hover)))
+        (handle-ui-event comp :mouse-down)))
     
     ;; (log:info "Scroll before: ~A x ~A" scroll-y (not (zerop scroll-y)))
 
@@ -219,16 +232,20 @@
                              *component-registry* (make-instance 'component-registry)
                              )
 
-                       (let ((window (make-instance 'vy-window :width width :height height :title title))
+                       (let ((window   (make-instance 'vy-window :width width :height height :title title))
                              (renderer (make-instance 'vy.renderer::cairo-renderer :width width :height height))
                              )
 
-                         (setf *engine* (make-instance 'vy-engine :window window :renderer renderer ))
+                         (setf *engine* (make-instance 'vy-engine :window window :renderer renderer))
+                         (setf (engine-init-fn-sym *engine*) on-init)
 
                          (when on-init
-                           (setf (engine-root *engine*)
-                                 (funcall on-init)))
-                   
+                           (setf (engine-init-fn-ptr *engine*) (fdefinition on-init))
+                           (let ((app (funcall (engine-init-fn-ptr *engine*))))
+                             (build app +null-id+)
+                             (setf (engine-root *engine*) (root-widget app))))
+                         
+                         ;; Run the main loop
                          (run-window-loop *engine*)
                          ))
                    
@@ -267,9 +284,21 @@
             do (widget-remove child-id))
       )))
 
+(defun rebuild-topology (engine root-component)
+  (log:info "Executing Topology Wipe & Rebuild")
+
+  (vy.render-context:reset-render-context *render-context*)
+  (vy.widget-context:reset-widget-context *widget-context*)
+  
+  (build root-component +null-id+)
+  
+  (setf (engine-root engine) (root-widget root-component))
+  
+  (setf (ui-needs-redraw (engine-window engine)) t))
+
 
 ;; (defun print-state ()
-  ;; (format t "Widgets: ~A | Primitives: ~A~%" 
-          ;; (vy.widget::wc-count *widget-context*)
-          ;; (vy.render-context::rc-count *render-context*)))
+;; (format t "Widgets: ~A | Primitives: ~A~%" 
+;; (vy.widget::wc-count *widget-context*)
+;; (vy.render-context::rc-count *render-context*)))
 

@@ -169,6 +169,10 @@ No generation is checked, and we don't know if it is dead or alive."
     ))
 
 
+(defun reset-slot-map (sm)
+  "Wipes the slot map by reseting the count and free-list."
+  (setf (sm-active-count sm) 0)
+  (init-slot-map sm))
 
 ;; === Define Property ===
 

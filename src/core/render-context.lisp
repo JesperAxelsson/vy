@@ -231,3 +231,7 @@
   (setf (rc-dirty-z-p ctx) t)
   )
 
+(defun reset-render-context (&optional (ctx *render-context*))
+  (setf (rc-count ctx)     0
+        (rc-dirty-z-p ctx) nil)
+  (vy.slot-map:reset-slot-map (rc-id-map ctx)))

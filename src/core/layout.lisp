@@ -146,7 +146,7 @@
         (multiple-value-bind (dir justify align)
             (unpack-layout-mask (aref layout-masks p-idx))
 
-          (log:info "Widget ~A unpacked direction: ~A" node-id dir)
+          ;; (log:info "Widget ~A unpacked direction: ~A" node-id dir)
           
           (ecase dir
                 

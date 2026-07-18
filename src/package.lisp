@@ -135,7 +135,7 @@
            #:slot-remove-and-swap
            ;; #:slot-deallocate ;; I think only slot-remove-and-swap is needed
            #:slot-lookup
-
+           #:reset-slot-map
            
            #:format-id
            
@@ -171,6 +171,7 @@
            #:sync-linked-primitive
            #:sync-primitive
            #:primitive-mark-dirty
+           #:reset-render-context
            ))
 
 (uiop:define-package #:vy.renderer
@@ -208,6 +209,7 @@
            #:point-in-rect
            #:register-widget-callback 
            #:scroll-widget
+           #:reset-widget-context
            ))
 
 ;; Actual widget implementations

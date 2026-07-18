@@ -396,3 +396,7 @@
       (setf (aref scroll-ys idx) clamped-scroll)
       ))
   )
+
+(defun reset-widget-context (&optional (ctx *widget-context*))
+  (setf (wc-count ctx) 0)
+  (vy.slot-map:reset-slot-map (wc-id-map ctx)))
