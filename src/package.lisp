@@ -119,6 +119,9 @@
 
            #:*stopwatch-enabled*
            #:with-stopwatch
+           
+           #:*mono-char-width*
+           #:*mono-char-height*
            ))
 
 ;; Keeps track of logical<->physical ids
@@ -220,6 +223,7 @@
   (:export #:create-solid-widget
            #:create-toggle-widget
            #:create-container-widget
+           #:create-text-widget
            ))
 
 
@@ -255,6 +259,7 @@
            #:row
            #:col
            #:button
+           #:label
            #:toggle-switch
            ))
 

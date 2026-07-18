@@ -95,14 +95,19 @@
 
           (with-rc (count xs ys ws hs 
                           clip-xs clip-ys clip-ws clip-hs                          
+                          types payloads
                           colors draw-list)
               *render-context*
             (loop for i from 0 below count
                   for ix = (aref draw-list i) 
-                  do (let ((x (aref xs ix))
+                  do (let ((type    (aref types ix))
+                           (payload (aref payloads ix))
+                           
+                           (x (aref xs ix))
                            (y (aref ys ix))
                            (w (aref ws ix))
                            (h (aref hs ix))
+                           
                            (cx (aref clip-xs ix))
                            (cy (aref clip-ys ix))
                            (cw (aref clip-ws ix))
@@ -116,7 +121,13 @@
                            (cairo:rectangle cx cy cw ch)
                            (cairo:clip)
                            
-                           (draw-rect renderer x y w h color)))))
+                           (case type
+                             (:rect
+                              (draw-rect renderer x y w h color))
+                             (:text 
+                              (draw-text renderer x y payload h color)))
+                           
+                           ))))
           
             ;; (log:info "=== End draw ===")
             )
@@ -182,6 +193,24 @@
   )
 
 (defmethod draw-text ((renderer cairo-renderer) x y text font-size color)
-  (log:info "Draw text ~A text: ~A at (~A, ~A)~&" (renderer-name renderer) text x y))
+  (let (
+        (r (/ (ldb (byte 8 24) color) 255.0))
+        (g (/ (ldb (byte 8 16) color) 255.0))
+        (b (/ (ldb (byte 8  8) color) 255.0))
+        (a (/ (ldb (byte 8  0) color) 255.0))
+        )
+    (with-cairo-state 
+      (cairo:set-source-rgba r g b a)
+      (cairo:select-font-face "monospace" :normal :normal)
+      (cairo:set-font-size font-size)
+
+      ;; Cairo draws from the text *baseline* (the line letters sit on).
+      ;; If we draw at exactly `y`, the text renders above our bounding box.
+      ;; Shifting down by 80% of the font size pushes it perfectly inside the box.
+      (cairo:move-to x (+ y (* font-size 0.8)))
+
+      (cairo:show-text text)
+      )
+    ))
 
 

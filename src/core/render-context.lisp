@@ -7,6 +7,9 @@
   :scalars ((dirty-z-p boolean  nil)
             (id-map    slot-map (make-initialized-slot-map)))
   :arrays (;; Hot arrays
+           (types     keyword          :rect)
+           (payloads  t                nil)
+           
            (xs        single-float     0.0)
            (ys        single-float     0.0)
            (rel-xs    single-float     0.0)
@@ -23,8 +26,8 @@
            (colors    (unsigned-byte 32) 0)
 
            ;; Draw ordering
-           (draw-list   non-negative-fixnum  0)
-           (z-levels    fixnum               0)
+           (draw-list non-negative-fixnum 0)
+           (z-levels  fixnum              0)
 
            ;; Primitive link
            (next-primitive-ids logical-id +null-id+)
@@ -42,13 +45,16 @@
 (define-primitive-property color rc-colors)
 
 
-(defun allocate-primitive (x y w h color z-level &optional (ctx *render-context*))
+(defun allocate-primitive (x y w h color z-level &key (type :rect) payload (ctx *render-context*))
   (rc-ensure-capacity ctx)
 
   (let* ((p-idx (rc-count ctx))
          (id-map (rc-id-map ctx))
          (new-logical-id (slot-allocate id-map p-idx)))
 
+    (setf (aref (rc-types    ctx) p-idx) type)
+    (setf (aref (rc-payloads ctx) p-idx) payload)
+    
     ;; Fill in the raw geometry data
     (setf (aref (rc-xs ctx) p-idx) x)
     (setf (aref (rc-ys ctx) p-idx) y)

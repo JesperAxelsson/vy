@@ -1,5 +1,8 @@
 (in-package #:vy.utils)
 
+(defparameter *mono-char-width*  9.6)
+(defparameter *mono-char-height* 16.0)
+
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   ;; Puttin types here until I have a better place for them

@@ -38,6 +38,7 @@
                              (:file "core/toggle-widget"    :depends-on ("core/widget-context"))
                              (:file "core/button-widget"    :depends-on ("core/widget-context"))
                              (:file "core/container-widget" :depends-on ("core/widget-context"))
+                             (:file "core/text-widget"      :depends-on ("core/widget-context"))
 
 
                              (:file "core/renderer")
@@ -58,6 +59,7 @@
                              (:file "core/container")
                              (:file "core/button")
                              (:file "core/switch")
+                             (:file "components/label")
 
                              (:file "core/main")
 
