@@ -45,7 +45,12 @@
 (define-primitive-property color rc-colors)
 
 
-(defun allocate-primitive (x y w h color z-level &key (type :rect) payload (ctx *render-context*))
+(defun allocate-primitive (&key (color #x00000000)
+                                (z-level 1)
+                                payload 
+                                (x 0.0) (y 0.0) (w 0.0) (h 0.0)
+                                (type :rect)  
+                                (ctx *render-context*))
   (rc-ensure-capacity ctx)
 
   (let* ((p-idx (rc-count ctx))
@@ -119,31 +124,9 @@
       (setf dirty-z-p t)
       )))
 
-
-(defun add-primitive (x y w h &optional (color nil) (ctx *render-context*))
-  (let* ((*render-context* ctx)
-         (color (or color (pack-color 255 255 255 255)))
-         (id (allocate-primitive x y w h color 1)))
-    id))
-
-
 (defun clear-all-primitives (&optional (ctx *render-context*))
   (setf (rc-count ctx) 0)
   )
-
-(defun test-primitive (count width height)
-  (clear-all-primitives)
-  (let ((sx (/ width  (+ count count)))
-        (sy (/ height (+ count count)))
-        )
-    (loop for y from 0 to count
-          do (loop for i from 0 to count
-                   do (add-primitive (float (* i (* sx 2))) 
-                                     (float (* y (* sy 2))) 
-                                     (float  sx  )
-                                     (float  sy)
-                                     (pack-color 255 0 0 255))))))
-
 
 (defun pick-primitive (mx my &optional (ctx *render-context*))
   "Pick first primitive at pos (mx, my) in Z order."

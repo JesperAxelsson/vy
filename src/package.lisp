@@ -160,7 +160,6 @@
            #:deallocate-primitive
            #:update-primitive
            #:sort-draw-list
-           #:add-primitive
            #:clear-all-primitives
            #:pick-primitives
            #:pack-color

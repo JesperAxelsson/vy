@@ -9,7 +9,7 @@
          (switch  (make-instance 'toggle-switch ))
          (switch2 (make-instance 'toggle-switch ))
          (switch3 (make-instance 'toggle-switch ))
-         (label   (make-instance 'label :text "This is bananas and what else is there" :font-size 24.0))
+         (label   (make-instance 'label :text "This is bananas and what else is there" :font-size 20.0))
          (btn2    (make-instance 'button 
                                  :color #x884588FF
                                  :children (list (make-instance 'label :text "Mah Button"))))

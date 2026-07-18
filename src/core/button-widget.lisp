@@ -10,7 +10,12 @@
                                  (align     +align-start+))
   (let* ((widget-id (allocate-widget :parent (or parent +null-id+)
                                      :component-id component-id))
-         (prim-id (allocate-primitive x y w h color 1  
+         (prim-id (allocate-primitive :x x
+                                      :y y
+                                      :w w
+                                      :h h
+                                      :color color 
+                                      :z-level 1
                                       ;; :type :rectangle :color 
                                       )))
     (with-wc (id-map first-primitive-ids dirty-p

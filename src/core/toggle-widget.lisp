@@ -6,8 +6,8 @@
                                   (component-id +null-id+))
   
   (let* ((w-id  (allocate-widget :parent parent :component-id component-id))
-         (bg-prim   (allocate-primitive 0.0 0.0 0.0 0.0 bg-color   1))
-         (knob-prim (allocate-primitive 0.0 0.0 0.0 0.0 knob-color 2))
+         (bg-prim   (allocate-primitive :color bg-color   :z-level 1))
+         (knob-prim (allocate-primitive :color knob-color :z-level 2))
          )
 
     ;; Link the primitives together

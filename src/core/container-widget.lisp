@@ -58,8 +58,7 @@
         (setf (aref types w-idx) :container)
 
         (if bg-color
-            (let ((bg-prim (allocate-primitive 0.0 0.0 0.0 0.0
-                                               bg-color 0)))
+            (let ((bg-prim (allocate-primitive :color bg-color :z-level 0)))
               (setf (aref first-primitive-ids w-idx) bg-prim))
             (setf (aref first-primitive-ids w-idx) +null-id+)
             )

@@ -34,8 +34,8 @@
           (setf (aref layout-masks w-idx) mask))
 
         ;; Add underlaying primitive
-        (let ((prim-id (allocate-primitive 0.0 0.0 0.0 0.0 
-                                           color 0
+        (let ((prim-id (allocate-primitive :color color 
+                                           :z-level 0
                                            :type :text
                                            :payload payload)))
           (setf (aref first-primitive-ids w-idx) prim-id))
