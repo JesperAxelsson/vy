@@ -93,18 +93,30 @@
 
           ;; (log:info "=== Start draw ===")
 
-          (with-rc (count xs ys ws hs colors draw-list) 
+          (with-rc (count xs ys ws hs 
+                          clip-xs clip-ys clip-ws clip-hs                          
+                          colors draw-list)
               *render-context*
-              (loop for i from 0 below count
-                    for ix = (aref draw-list i) 
-                    do (let ((x (aref xs ix))
-                             (y (aref ys ix))
-                             (w (aref ws ix))
-                             (h (aref hs ix))
-                             (color (aref colors ix)))
+            (loop for i from 0 below count
+                  for ix = (aref draw-list i) 
+                  do (let ((x (aref xs ix))
+                           (y (aref ys ix))
+                           (w (aref ws ix))
+                           (h (aref hs ix))
+                           (cx (aref clip-xs ix))
+                           (cy (aref clip-ys ix))
+                           (cw (aref clip-ws ix))
+                           (ch (aref clip-hs ix))
+
+                           (color (aref colors ix)))
                               
-                         (when (and (> w 0) (> h 0))
-                           (draw-rect renderer x y w h color))))
+                       (when (and (> w 0) (> h 0))
+                         (with-cairo-state
+                           ;; Set scissor box
+                           (cairo:rectangle cx cy cw ch)
+                           (cairo:clip)
+                           
+                           (draw-rect renderer x y w h color)))))
           
             ;; (log:info "=== End draw ===")
             )

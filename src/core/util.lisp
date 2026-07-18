@@ -26,12 +26,15 @@
   (define-constant +dir-byte+     (byte 3 0) :test 'equal)
   (define-constant +justify-byte+ (byte 3 3) :test 'equal)
   (define-constant +align-byte+   (byte 3 6) :test 'equal)
+  (define-constant +size-byte+    (byte 3 9) :test 'equal)
+
 
 
   (declaim (type (unsigned-byte 3) 
-                 +dir-absolute+ +dir-row+ +dir-col+
-                 +justify-start+ +justify-end+ +justify-evenly+ +justify-between+
-                 +align-start+ +align-center+ +align-end+ +align-stretch+))
+                 +dir-absolute+  +dir-row+      +dir-col+
+                 +justify-start+ +justify-end+  +justify-evenly+ +justify-between+
+                 +align-start+   +align-center+ +align-end+      +align-stretch+
+                 +size-fixed-w+  +size-fixed-h+))
   
   ;; Direction
   (defconstant +dir-absolute+    1)
@@ -50,6 +53,11 @@
   (defconstant +align-center+    2)
   (defconstant +align-end+       3)
   (defconstant +align-stretch+   4)
+
+  ;; Sizing
+  (defconstant +size-fit+        0)
+  (defconstant +size-fixed-w+    1)
+  (defconstant +size-fixed-h+    2)
 
 
   ;; Widget states

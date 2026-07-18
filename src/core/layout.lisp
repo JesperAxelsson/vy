@@ -1,12 +1,11 @@
 (in-package #:vy.layout)
 
-
-
 (defun measure-tree (node-id)
   (declare (type logical-id node-id))
   (with-wc (id-map
             first-child-ids next-sibling-ids
             xs ys ws hs 
+            content-ws content-hs
             pad-ls pad-rs pad-ts pad-bs
             req-ws req-hs gaps flex-grows
             layout-masks)
@@ -30,7 +29,6 @@
               (req-height 0.0f0))
           (do-children (child-id c-idx p-idx)
             (measure-tree child-id)
-
 
             (let ((c-w (aref req-ws c-idx))
                   (c-h (aref req-hs c-idx))
@@ -59,17 +57,24 @@
             ;; Must increase after the loop so gap works as correctly
             (incf child-count)
             )
-          
         
-          (let ((final-width  (if (plusp child-count) req-width  (aref req-ws p-idx)))
-                (final-height (if (plusp child-count) req-height (aref req-hs p-idx))))
+          (let* ((size-flags (ldb +size-byte+ (aref layout-masks p-idx)))
+                 (is-fixed-w (not (zerop (logand size-flags +size-fixed-w+))))
+                 (is-fixed-h (not (zerop (logand size-flags +size-fixed-h+))))
+                 (final-width  (if (plusp child-count) req-width  (aref req-ws p-idx)))
+                 (final-height (if (plusp child-count) req-height (aref req-hs p-idx))))
             
             ;; Add padding
             (incf final-width  (+ pad-l pad-r))
             (incf final-height (+ pad-t pad-b))
 
-            (setf (aref req-ws p-idx) final-width
-                  (aref req-hs p-idx) final-height))
+            ;; Set content size
+            (setf (aref content-ws p-idx) final-width
+                  (aref content-hs p-idx) final-height)
+
+            ;; Set inner size
+            (setf (aref req-ws p-idx) (if is-fixed-w (aref req-ws p-idx) final-width)
+                  (aref req-hs p-idx) (if is-fixed-h (aref req-hs p-idx) final-height)))
           )))))
 
 
@@ -141,6 +146,8 @@
         (multiple-value-bind (dir justify align)
             (unpack-layout-mask (aref layout-masks p-idx))
 
+          (log:info "Widget ~A unpacked direction: ~A" node-id dir)
+          
           (ecase dir
                 
             (#.+dir-absolute+
@@ -237,7 +244,8 @@
   
   (with-wc (id-map first-child-ids 
                    rel-xs rel-ys xs ys ws hs 
-                   clip-xs clip-ys clip-ws clip-hs)
+                   clip-xs clip-ys clip-ws clip-hs
+                   scroll-xs scroll-ys dirty-p)
       *widget-context*
    
     (let ((p-idx (slot-lookup id-map node-id)))
@@ -257,24 +265,33 @@
 
              (cw (max 0.0f0 (- c-right  cx)))
              (ch (max 0.0f0 (- c-bottom cy)))
-
              )
-        (setf (aref xs p-idx) my-abs-x
-              (aref ys p-idx) my-abs-y
-              (aref clip-xs p-idx) cx
-              (aref clip-ys p-idx) cy
-              (aref clip-ws p-idx) cw
-              (aref clip-hs p-idx) ch)
+        
+        (unless (and (= (aref xs p-idx) my-abs-x)
+                     (= (aref ys p-idx) my-abs-y)
+                     (= (aref clip-xs p-idx) cx)
+                     (= (aref clip-ys p-idx) cy)
+                     (= (aref clip-ws p-idx) cw)
+                     (= (aref clip-hs p-idx) ch))
+          
+          (setf (aref xs p-idx) my-abs-x
+                (aref ys p-idx) my-abs-y
+                (aref clip-xs p-idx) cx
+                (aref clip-ys p-idx) cy
+                (aref clip-ws p-idx) cw
+                (aref clip-hs p-idx) ch
+                
+                ;; Clip has changed, mark as dirty
+                (aref dirty-p p-idx) t))
 
         (when (null-id-p (aref first-child-ids p-idx))
           (return-from transform-and-clip-tree))
         
-        ;; Save for Rendering and hit-testing
-        (setf (aref xs p-idx)
-              (aref ys p-idx))
-        
-        (do-children (c-lid c-idx p-idx)
-          (transform-and-clip-tree c-lid 
-                                   my-abs-x my-abs-y
-                                   cx cy cw ch))
+        (let ((content-origin-x (- my-abs-x (aref scroll-xs p-idx)))
+              (content-origin-y (- my-abs-y (aref scroll-ys p-idx))))
+          (do-children (c-lid c-idx p-idx)
+            (transform-and-clip-tree c-lid 
+                                     content-origin-x 
+                                     content-origin-y
+                                     cx cy cw ch)))
         ))))

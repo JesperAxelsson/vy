@@ -41,6 +41,18 @@
 ;; - Theming & Styling
 ;; - Animations & transitions
 ;; - Resource management
+;;
+;; Final Engine Loop
+;;
+;; Your Final Engine Loop
+;; With this Hybrid Dual-State architecture locked in, your engine's main loop becomes incredibly clean and predictable:
+;; Input Phase: Process mouse/keyboard against the current DOD Scissor Boxes.
+;; Logic Phase: Update your external State Manager. Fire callbacks that might mutate CLOS properties (colors/text) or CLOS topology (adding/removing children).
+;; Sync Phase (Conditional): * If topology changed: Wipe DOD arrays, run a full sync-to-dod from the CLOS root.
+;; If only properties changed: Directly update the specific DOD array slots and mark dirty-p.
+;; Layout Phase (Conditional): If anything is marked dirty, run measure-tree and arrange-tree.
+;; Render Phase: Blast the clip-xs and clip-ys to the screen.
+
 
 ;; To get types:
 ;; Tool A: The declaim ftype (The Global Contract)
@@ -88,6 +100,11 @@
            #:+align-center+   
            #:+align-end+      
            #:+align-stretch+  
+
+           ;; Layout Size
+           #:+size-byte+
+           #:+size-fixed-w+
+           #:+size-fixed-h+
 
            ;; Layout Utils
            #:make-layout-mask
@@ -190,6 +207,7 @@
            #:hit-test-tree
            #:point-in-rect
            #:register-widget-callback 
+           #:scroll-widget
            ))
 
 ;; Actual widget implementations
@@ -233,6 +251,7 @@
            ;; Components
            #:window-root
            #:row
+           #:col
            #:button
            #:toggle-switch
            ))

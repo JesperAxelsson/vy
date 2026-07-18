@@ -78,7 +78,7 @@
         (old-id (engine-hover engine)))
 
     (unless (eql new-id old-id)
-      (log:info "NEwid: ~A ~A" (format-id new-id) (format-id old-id))
+      ;; (log:info "NEwid: ~A ~A" (format-id new-id) (format-id old-id))
 
       ;; First old mouse leave event
       (when-let ((comp (lookup-component-by-widget old-id)))
@@ -96,14 +96,13 @@
   ;; (log:info "We got widget-context? ~A" *render-context*)
   (let* ((win   (engine-window   engine))
          (ren   (engine-renderer engine))
-         ;; (root  (engine-root     engine))
-         ;; (hover (engine-hover    engine))
-
          (mx (mouse-x      win))
          (my (mouse-y      win))
          (md (mouse-down-p win))
          (state (engine-state    engine))
          (new-hover (process-mouse-hover engine mx my))
+         (scroll-x (mouse-scroll-x win))
+         (scroll-y (mouse-scroll-y win))
          )
     
     ;; UI stuff
@@ -116,8 +115,16 @@
         (when-let ((comp (lookup-component-by-widget new-hover)))
           (handle-ui-event comp :mouse-down)))
     
+    ;; (log:info "Scroll before: ~A x ~A" scroll-y (not (zerop scroll-y)))
+
+    (when (or (not (zerop scroll-x)) (not (zerop scroll-y)))
+      (when-let ((comp (lookup-component-by-widget new-hover)))
+        (handle-ui-event comp :scroll :dx scroll-x :dy scroll-y)))
     
+    ;; Reset state
     (setf (engine-state engine) md)
+    (setf (mouse-scroll-x win) 0.0
+          (mouse-scroll-y win) 0.0)
 
     ;; Layout and drawing
     

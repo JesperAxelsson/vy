@@ -42,7 +42,7 @@
   (:documentation "Recursively build a component"))
 
 
-(defgeneric handle-ui-event (component event)
+(defgeneric handle-ui-event (component event &key &allow-other-keys)
   (:documentation "Takes a fat event and handles it,
 return t   to stop propagation
 return nil to continue  propagation"))
@@ -65,6 +65,8 @@ return nil to continue  propagation"))
 
 (defmethod mount ((comp vy-container) parent-comp)
   (call-next-method)
+  (log:info "Mounting children: ~A" comp)
+
   (loop for child in (children comp)
         do (mount child comp))
   
@@ -82,34 +84,35 @@ return nil to continue  propagation"))
 
 ;; --- Handle ui events ---
 
-(defmethod handle-ui-event ((comp vy-component) (event (eql :mouse-enter)))
+(defmethod handle-ui-event ((comp vy-component) (event (eql :mouse-enter)) &rest args &key &allow-other-keys)
   (setf (widget-state (root-widget comp))
         (logior (widget-state (root-widget comp)) +state-hover+))
   (mark-dirty comp)
 
-  (log:info "Mouse enter! ~A" (component-id comp))
+  ;; (log:info "Mouse enter! ~A" (component-id comp))
   
   ;; Bubble!
   (when (parent comp)
-    (handle-ui-event (parent comp) event)))
+    (apply #'handle-ui-event (parent comp) event args)))
 
 
-(defmethod handle-ui-event ((comp vy-component) (event (eql :mouse-leave)))
+(defmethod handle-ui-event ((comp vy-component) (event (eql :mouse-leave)) &rest args &key &allow-other-keys)
   ;; TODO: Clear for real and not remove other states!
   (setf (widget-state (root-widget comp)) 0)
   (mark-dirty comp)
   
-  (log:info "Mouse leave ~A" (component-id comp))
+  ;; (log:info "Mouse leave ~A" (component-id comp))
 
   ;; Bubble!
   (when (parent comp)
-    (handle-ui-event (parent comp) event)))
+    (apply #'handle-ui-event (parent comp) event args)))
 
 
-(defmethod handle-ui-event ((comp vy-component) event)
+(defmethod handle-ui-event ((comp vy-component) event &rest args &key &allow-other-keys)
+  (declare (dynamic-extent args))
   ;; Bubble!
   (when (parent comp)
-    (handle-ui-event (parent comp) event)))
+    (apply #'handle-ui-event (parent comp) event args)))
 
 
 ;; --- Detroy ---

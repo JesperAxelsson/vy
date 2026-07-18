@@ -13,6 +13,12 @@
            (rel-ys    single-float     0.0)
            (ws        single-float     0.0)
            (hs        single-float     0.0)
+
+           (clip-xs   single-float     0.0)
+           (clip-ys   single-float     0.0)
+           (clip-ws   single-float     0.0)
+           (clip-hs   single-float     0.0)
+           
            ;; Colors packed as 32-bit integers (A-R-G-B)
            (colors    (unsigned-byte 32) 0)
 
@@ -170,36 +176,48 @@
 
 
 
-(defun sync-head-primitive (lid new-x new-y new-w new-h &optional (ctx *render-context*))
+(defun sync-head-primitive (lid new-x new-y new-w new-h cx cy cw ch &optional (ctx *render-context*))
   "Look up next primitive id or null"
-  (with-rc (id-map xs ys ws hs rel-xs rel-ys)
+  (with-rc (id-map xs ys ws hs rel-xs rel-ys 
+                   clip-xs clip-ys clip-ws clip-hs)
       ctx
     (let ((idx (slot-lookup id-map lid)))
       ;; Absolute Screen Pos = Widget Pos + Primitive Relative Offset
       (setf (aref xs idx) (+ new-x (aref rel-xs idx)))
       (setf (aref ys idx) (+ new-y (aref rel-ys idx)))
       (setf (aref ws idx) new-w)
-      (setf (aref hs idx) new-h))))
+      (setf (aref hs idx) new-h)
+      (setf (aref clip-xs idx) cx)
+      (setf (aref clip-ys idx) cy)
+      (setf (aref clip-ws idx) cw)
+      (setf (aref clip-hs idx) ch)
+      )))
 
 
-(defun sync-linked-primitive (lid new-x new-y &optional (ctx *render-context*))
+(defun sync-linked-primitive (lid new-x new-y cx cy cw ch &optional (ctx *render-context*))
   "Look up next primitive id or null"
-  (with-rc (id-map xs ys rel-xs rel-ys)
+  (with-rc (id-map xs ys rel-xs rel-ys
+                   clip-xs clip-ys clip-ws clip-hs)
       ctx
     (let ((idx (slot-lookup id-map lid)))
       ;; Absolute Screen Pos = Widget Pos + Primitive Relative Offset
       (setf (aref xs idx) (+ new-x (aref rel-xs idx)))
-      (setf (aref ys idx) (+ new-y (aref rel-ys idx)))))
+      (setf (aref ys idx) (+ new-y (aref rel-ys idx)))
+      (setf (aref clip-xs idx) cx)
+      (setf (aref clip-ys idx) cy)
+      (setf (aref clip-ws idx) cw)
+      (setf (aref clip-hs idx) ch)
+      ))
   )
 
-(defun sync-primitive (lid new-x new-y new-w new-h &optional (ctx *render-context*))
+(defun sync-primitive (lid new-x new-y new-w new-h cx cy cw ch &optional (ctx *render-context*))
   (when (valid-id-p lid)
-    (sync-head-primitive lid new-x new-y new-w new-h ctx)
+    (sync-head-primitive lid new-x new-y new-w new-h cx cy cw ch ctx)
   
     (loop for prim-id = (next-primitive lid)
           then (next-primitive prim-id)
           while (valid-id-p prim-id)
-          do (sync-linked-primitive prim-id new-x new-y))))
+          do (sync-linked-primitive prim-id new-x new-y cx cy cw ch ctx))))
 
 
 

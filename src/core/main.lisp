@@ -4,13 +4,14 @@
 
 (defun setup ()
   (let* ((btn     (make-instance 'button))
+         (btn2    (make-instance 'button))
          (switch  (make-instance 'toggle-switch ))
          (switch2 (make-instance 'toggle-switch ))
-         (panel   (make-instance 'row
-                                 ;; :bg-color #x33FF33FF 
-                                 :width  400.0
-                                 :height 300.0
-                                 :children (list switch btn switch2)))
+         (panel   (make-instance 'col
+                                 :bg-color #x334F33f2 
+                                 :width  200.0
+                                 :height 100.0
+                                 :children (list switch btn switch2 btn2)))
          (app-root (make-instance 'window-root
                                   :width 800.0
                                   :height 600.0

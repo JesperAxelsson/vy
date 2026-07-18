@@ -37,6 +37,14 @@
            (clip-ys single-float 0.0)
            (clip-ws single-float 0.0)
            (clip-hs single-float 0.0)
+           
+           ;; Scroll
+           (scroll-xs single-float 0.0)
+           (scroll-ys single-float 0.0)
+           
+           ;; Content
+           (content-ws single-float 0.0)
+           (content-hs single-float 0.0)
 
            ;; Pad
            (pad-ls single-float 0.0)
@@ -270,6 +278,7 @@
 
 (defun sync-widgets-to-renderer ()
   (with-wc (count types xs ys ws hs first-primitive-ids dirty-p
+                  clip-xs clip-ys clip-ws clip-hs
                   primitive-refs metadata)
       *widget-context*
     (dotimes (idx count)
@@ -279,6 +288,10 @@
               (y (aref ys idx))
               (w (aref ws idx))
               (h (aref hs idx))
+              (cx (aref clip-xs idx))
+              (cy (aref clip-ys idx))
+              (cw (aref clip-ws idx))
+              (ch (aref clip-hs idx))
               (meta (aref metadata       idx))
               (refs (aref primitive-refs idx))
               )
@@ -288,7 +301,8 @@
             (funcall sync-cb idx x y w h refs meta))
           
           (sync-primitive (aref first-primitive-ids idx)
-                          x y w h)
+                          x y w h 
+                          cx cy cw ch)
           (setf (aref dirty-p idx) nil))))))
 
 
@@ -333,7 +347,7 @@
            (type single-float mx my))
   
 
-  (with-wc (id-map states dirty-p xs ys ws hs) *widget-context*
+  (with-wc (id-map states dirty-p clip-xs clip-ys clip-ws clip-hs) *widget-context*
     (let ((p-idx (slot-lookup id-map node-id)))
       
       ;; (log:info "Check widget before ~A ~A" p-idx node-id)
@@ -342,11 +356,13 @@
 
 
       (let* ((child-consumed nil)
-             (x (aref xs p-idx)) 
-             (y (aref ys p-idx))
-             (w (aref ws p-idx)) 
-             (h (aref hs p-idx))
-             (inside-p (point-in-rect mx my x y w h)))
+             (x (aref clip-xs p-idx)) 
+             (y (aref clip-ys p-idx))
+             (w (aref clip-ws p-idx)) 
+             (h (aref clip-hs p-idx))
+             (inside-p (and (> w 0.0f0)
+                            (> h 0.0f0)
+                            (point-in-rect mx my x y w h))))
 
         ;; (log:info "Check widget ~A ~A" x y)
 
@@ -360,3 +376,23 @@
           ;; (log:info "Got hit! ~A" node-id)
           (or child-consumed node-id))))))
 
+(defun scroll-widget (lid dy)
+  (with-wc (id-map scroll-ys hs content-hs) 
+      *widget-context*
+    (let* ((idx (slot-lookup id-map lid))
+
+           ;; Physical and Virtual Heights
+           (viewport-h (aref hs         idx))
+           (virtual-h  (aref content-hs idx))
+
+           (max-scroll (max 0.0 (- virtual-h viewport-h)))             
+
+           (current-scroll (aref scroll-ys idx))
+           (new-scroll (- current-scroll (* dy 20.0)))
+
+           (clamped-scroll (max 0.0 (min new-scroll max-scroll)))
+           )
+
+      (setf (aref scroll-ys idx) clamped-scroll)
+      ))
+  )

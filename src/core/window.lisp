@@ -4,16 +4,18 @@
   ((ui-needs-redraw :initform t     :accessor ui-needs-redraw)
    (mouse-x         :initform 0.0f0 :accessor mouse-x)
    (mouse-y         :initform 0.0f0 :accessor mouse-y)
-   (mouse-down-p    :initform nil   :accessor mouse-down-p))
-  )
+   (mouse-down-p    :initform nil   :accessor mouse-down-p)
+   (mouse-scroll-x  :initform 0.0f0 :accessor mouse-scroll-x)
+   (mouse-scroll-y  :initform 0.0f0 :accessor mouse-scroll-y)
+   ))
 
 ;; === GLFW Events ===
 
 (defmethod glfw:mouse-entered ((window vy-window) entered)
   ;; Mouse is leaving
   (when (null entered)
-   (setf (mouse-x window) -1.0f0
-         (mouse-y window) -1.0f0))
+    (setf (mouse-x window) -1.0f0
+          (mouse-y window) -1.0f0))
   (setf (ui-needs-redraw window) t))
 
 
@@ -27,6 +29,11 @@
   (when (eq button :left)
     (setf (mouse-down-p window) (eq action :press)))
   
+  (setf (ui-needs-redraw window) t))
+
+(defmethod glfw:mouse-scrolled ((window vy-window) x-offset y-offset)
+  (incf (mouse-scroll-x window) (coerce x-offset 'single-float))
+  (incf (mouse-scroll-y window) (coerce y-offset 'single-float))
   (setf (ui-needs-redraw window) t))
 
 (defmethod glfw:key-changed ((window vy-window) key scancode action modifiers)

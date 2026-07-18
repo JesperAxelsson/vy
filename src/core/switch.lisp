@@ -25,7 +25,7 @@
     ))
 
 
-(defmethod handle-ui-event ((comp toggle-switch) (event (eql :mouse-down)))
+(defmethod handle-ui-event ((comp toggle-switch) (event (eql :mouse-down)) &key &allow-other-keys)
   ;; Toggle set state
   (setf (switch-state comp) (not (switch-state comp)))
 
