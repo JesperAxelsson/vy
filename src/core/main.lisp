@@ -4,14 +4,14 @@
 
 (defun setup ()
   (log:info "Running setup")
-  (let* ((btn     (make-instance 'button :width 60.0 :height 60.0))
+  (let* ((btn     (make-instance 'button :width 160.0 :height 60.0
+                                 :children (list (make-instance 'label :text "Press"))))
          (switch  (make-instance 'toggle-switch ))
          (switch2 (make-instance 'toggle-switch ))
          (switch3 (make-instance 'toggle-switch ))
          (label   (make-instance 'label :text "This is bananas" ))
          (btn2    (make-instance 'button 
-                                 :width 60.0
-                                 :height 60.0
+                                 :color #x884588FF
                                  :children (list (make-instance 'label :text "Mah Button"))))
          (panel   (make-instance 'col
                                  :bg-color #x334F33f2 
@@ -22,8 +22,7 @@
                                   :width 800.0
                                   :height 600.0
                                   :children (list panel))))
-    (mount app-root nil)
-    )
+    (mount app-root nil))
   )
 
 (defun start-app (&optional (use-main-thread nil))

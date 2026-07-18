@@ -189,19 +189,27 @@
                          gaps flex-grows req-mains req-crosses)
   (let* ((parent-gap  (aref gaps p-idx))
          (left-over (max 0.0f0 (- actual-main (aref req-mains p-idx))))
-         (total-flex 0.0f0)
+         (total-flex  0.0f0)
+         (total-req   0.0f0)
+         (child-count 0)
          (cursor main-start))
               
+    
+    ;; Pass 1: Sum up all the flex-grow values of the children 
+    (do-children (c-lid c-idx p-idx)
+      (incf total-flex (aref flex-grows c-idx))
+      (incf total-req  (aref req-mains  c-idx))
+      (incf child-count))
+
+    (when (plusp child-count) 
+      (incf total-req (* parent-gap (1- child-count))))
+             
     (cond
       ;; Add #. reader macro later...
       ((= justify-val +justify-end+)    (incf cursor left-over))
       ((= justify-val +justify-center+) (incf cursor (/ left-over 2.0f0)))
       )
     
-    ;; Pass 1: Sum up all the flex-grow values of the children 
-    (do-children (c-lid c-idx p-idx)
-      (incf total-flex (aref flex-grows c-idx)))
-             
     ;; Pass 2: Place the children
     (do-children (c-lid c-idx p-idx)
       (let* ((c-req-m (aref req-mains   c-idx))

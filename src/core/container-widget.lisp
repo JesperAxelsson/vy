@@ -34,10 +34,6 @@
               (aref req-ws w-idx) safe-w
               (aref req-hs w-idx) safe-h)
 
-        ;; Store requested size
-        (setf (aref req-ws w-idx) w
-              (aref req-hs w-idx) h)
-
         ;; Layout parameters
         (setf (aref gaps w-idx)       gap) 
         (setf (aref flex-grows w-idx) flex-grow)
