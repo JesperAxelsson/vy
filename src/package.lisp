@@ -119,9 +119,6 @@
 
            #:*stopwatch-enabled*
            #:with-stopwatch
-           
-           #:*mono-char-width*
-           #:*mono-char-height*
            ))
 
 ;; Keeps track of logical<->physical ids
@@ -178,7 +175,7 @@
            ))
 
 (uiop:define-package #:vy.renderer
-  (:use #:cl #:alexandria #:trivia #:vy.slot-map #:vy.render-context)
+  (:use #:cl #:alexandria #:trivia #:vy.slot-map #:vy.render-context #:vy.utils)
   (:export #:renderer
            #:render
            #:resize
@@ -210,9 +207,12 @@
            #:do-children-reverse
            #:hit-test-tree
            #:point-in-rect
-           #:register-widget-callback 
            #:scroll-widget
            #:reset-widget-context
+
+           ;; Registry
+           #:register-widget-callback 
+           #:get-widget-callback
            ))
 
 ;; Actual widget implementations

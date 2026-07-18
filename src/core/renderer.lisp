@@ -28,7 +28,7 @@
 (defgeneric draw-rect (renderer x y width height color)
   (:documentation "Draw a rectangle with size"))
 
-(defgeneric draw-text (renderer x y text font-size color)
+(defgeneric draw-text (renderer x y width height text-payload color)
   (:documentation "Draw text at position"))
 
 

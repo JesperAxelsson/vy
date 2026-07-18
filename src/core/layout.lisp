@@ -1,81 +1,91 @@
 (in-package #:vy.layout)
 
-(defun measure-tree (node-id)
+(defun measure-tree (node-id &optional available-w available-h)
   (declare (type logical-id node-id))
-  (with-wc (id-map
-            first-child-ids next-sibling-ids
-            xs ys ws hs 
-            content-ws content-hs
-            pad-ls pad-rs pad-ts pad-bs
-            req-ws req-hs gaps flex-grows
-            layout-masks)
+  (with-wc (id-map types metadata
+                   first-child-ids next-sibling-ids
+                   xs ys ws hs 
+                   content-ws content-hs
+                   pad-ls pad-rs pad-ts pad-bs
+                   req-ws req-hs gaps flex-grows
+                   layout-masks)
       *widget-context*
       
     ;; Consider using when-let to skip widget with from a bad generation
-    (let* ((p-idx (slot-lookup id-map node-id))
-           (pad-l (aref pad-ls p-idx))
-           (pad-r (aref pad-rs p-idx))
-           (pad-t (aref pad-ts p-idx))
-           (pad-b (aref pad-bs p-idx))
-           )
+    (let ((p-idx (slot-lookup id-map node-id)))
       (when (null p-idx) 
         (return-from measure-tree)) ;; Generational safety
+      
+      (let* ((pad-r (aref pad-rs p-idx))
+             (pad-l (aref pad-ls p-idx))
+             (pad-t (aref pad-ts p-idx))
+             (pad-b (aref pad-bs p-idx))
+             
+             (size-flags (ldb +size-byte+ (aref layout-masks p-idx)))
+             (is-fixed-w (not (zerop (logand size-flags +size-fixed-w+))))
+             (is-fixed-h (not (zerop (logand size-flags +size-fixed-h+)))))
 
-      (multiple-value-bind (dir)
-          (unpack-layout-mask (aref layout-masks p-idx))
+        ;; --- THE CALLBACK CHECK ---
+        ;; If the widget has a custom measure callback (like Text), let is size itself!
+        (when-let ((measure-cb (get-widget-callback (aref types p-idx) :measure)))
+          (funcall measure-cb p-idx (aref metadata p-idx) available-w available-h)
+          (return-from measure-tree))
+                   
+        ;; --- NORMAL CONTAINER MATH ---
+        ;; Calculate what constraints to pass down to children
+        (let ((child-avail-w (if is-fixed-w (max 0.0 (- (aref req-ws p-idx) pad-l pad-r)) available-w))
+              (child-avail-h (if is-fixed-h (max 0.0 (- (aref req-hs p-idx) pad-t pad-b)) available-h)))
+          
+          (multiple-value-bind (dir)
+              (unpack-layout-mask (aref layout-masks p-idx))
 
-        (let ((child-count 0)
-              (req-width 0.0f0)
-              (req-height 0.0f0))
-          (do-children (child-id c-idx p-idx)
-            (measure-tree child-id)
+            (let ((child-count 0)
+                  (req-width 0.0f0)
+                  (req-height 0.0f0))
+              (do-children (child-id c-idx p-idx)
+                (measure-tree child-id child-avail-w child-avail-h)
 
-            (let ((c-w (aref req-ws c-idx))
-                  (c-h (aref req-hs c-idx))
-                  (gap (aref gaps   p-idx))
-                  )
-              (ecase dir
+                (let ((c-w (aref req-ws c-idx))
+                      (c-h (aref req-hs c-idx))
+                      (gap (aref gaps   p-idx)))
+                  (ecase dir
                 
-                (#.+dir-row+
-                 (incf req-width c-w)
-                 (setf req-height (max req-height c-h))
-                 (when (plusp child-count)
-                   (incf req-width gap)))
+                    (#.+dir-row+
+                     (incf req-width c-w)
+                     (setf req-height (max req-height c-h))
+                     (when (plusp child-count)
+                       (incf req-width gap)))
                 
-                (#.+dir-col+
-                 (setf req-width (max req-width c-w))
-                 (incf req-height c-h)
-                 (when (plusp child-count)
-                   (incf req-height gap)))
+                    (#.+dir-col+
+                     (setf req-width (max req-width c-w))
+                     (incf req-height c-h)
+                     (when (plusp child-count)
+                       (incf req-height gap)))
                 
-                (#.+dir-absolute+
-                 (setf req-width  (max req-width  c-w))
-                 (setf req-height (max req-height c-h)))
+                    (#.+dir-absolute+
+                     (setf req-width  (max req-width  c-w))
+                     (setf req-height (max req-height c-h)))
+                    ))
+            
+                ;; Must increase after the loop so gap works as correctly
+                (incf child-count)
                 )
-              )
-            
-            ;; Must increase after the loop so gap works as correctly
-            (incf child-count)
-            )
         
-          (let* ((size-flags (ldb +size-byte+ (aref layout-masks p-idx)))
-                 (is-fixed-w (not (zerop (logand size-flags +size-fixed-w+))))
-                 (is-fixed-h (not (zerop (logand size-flags +size-fixed-h+))))
-                 (final-width  (if (plusp child-count) req-width  (aref req-ws p-idx)))
-                 (final-height (if (plusp child-count) req-height (aref req-hs p-idx))))
+              (let* ((final-width  (if (plusp child-count) req-width  (aref req-ws p-idx)))
+                     (final-height (if (plusp child-count) req-height (aref req-hs p-idx))))
             
-            ;; Add padding
-            (incf final-width  (+ pad-l pad-r))
-            (incf final-height (+ pad-t pad-b))
+                ;; Add padding
+                (incf final-width  (+ pad-l pad-r))
+                (incf final-height (+ pad-t pad-b))
 
-            ;; Set content size
-            (setf (aref content-ws p-idx) final-width
-                  (aref content-hs p-idx) final-height)
+                ;; Set content size
+                (setf (aref content-ws p-idx) final-width
+                      (aref content-hs p-idx) final-height)
 
-            ;; Set inner size
-            (setf (aref req-ws p-idx) (if is-fixed-w (aref req-ws p-idx) final-width)
-                  (aref req-hs p-idx) (if is-fixed-h (aref req-hs p-idx) final-height)))
-          )))))
+                ;; Set inner size
+                (setf (aref req-ws p-idx) (if is-fixed-w (aref req-ws p-idx) final-width)
+                      (aref req-hs p-idx) (if is-fixed-h (aref req-hs p-idx) final-height)))
+              )))))))
 
 
 (declaim (inline calculate-inner))
@@ -188,58 +198,60 @@
                          actual-main 
                          gaps flex-grows req-mains req-crosses)
   (let* ((parent-gap  (aref gaps p-idx))
-         (left-over (max 0.0f0 (- actual-main (aref req-mains p-idx))))
          (total-flex  0.0f0)
          (total-req   0.0f0)
          (child-count 0)
-         (cursor main-start))
+         )
               
     
-    ;; Pass 1: Sum up all the flex-grow values of the children 
+    ;; Pass 1: Sum up all the flex-grow values of the children and required child space
     (do-children (c-lid c-idx p-idx)
       (incf total-flex (aref flex-grows c-idx))
       (incf total-req  (aref req-mains  c-idx))
       (incf child-count))
 
+    ;; Include gaps in the required space
     (when (plusp child-count) 
       (incf total-req (* parent-gap (1- child-count))))
              
-    (cond
-      ;; Add #. reader macro later...
-      ((= justify-val +justify-end+)    (incf cursor left-over))
-      ((= justify-val +justify-center+) (incf cursor (/ left-over 2.0f0)))
-      )
+    (let* ((left-over (max 0.0f0 (- actual-main total-req)))
+           (cursor main-start))
+      (cond
+        ;; Add #. reader macro later...
+        ((= justify-val +justify-end+)    (incf cursor left-over))
+        ((= justify-val +justify-center+) (incf cursor (/ left-over 2.0f0)))
+        )
     
-    ;; Pass 2: Place the children
-    (do-children (c-lid c-idx p-idx)
-      (let* ((c-req-m (aref req-mains   c-idx))
-             (c-req-c (aref req-crosses c-idx))
-             (c-flex  (aref flex-grows  c-idx))
+      ;; Pass 2: Place the children
+      (do-children (c-lid c-idx p-idx)
+        (let* ((c-req-m (aref req-mains   c-idx))
+               (c-req-c (aref req-crosses c-idx))
+               (c-flex  (aref flex-grows  c-idx))
                       
-             (flex-bonus (if (plusp total-flex)
-                             (* left-over (/ c-flex total-flex))
-                             0.0f0))
-             (final-main (+ c-req-m flex-bonus))
+               (flex-bonus (if (plusp total-flex)
+                               (* left-over (/ c-flex total-flex))
+                               0.0f0))
+               (final-main (+ c-req-m flex-bonus))
              
-             ;; --- Align Logic ---
-             (final-cross (if (= align-val +align-stretch+)
-                              inner-cross
-                              c-req-c))
-             (cross-offset (cond 
-                             ((= align-val +align-end+)    (- inner-cross final-cross))
-                             ((= align-val +align-center+) (/  (- inner-cross final-cross) 2.0f0))
-                             (t 0.0f0)))
+               ;; --- Align Logic ---
+               (final-cross (if (= align-val +align-stretch+)
+                                inner-cross
+                                c-req-c))
+               (cross-offset (cond 
+                               ((= align-val +align-end+)    (- inner-cross final-cross))
+                               ((= align-val +align-center+) (/  (- inner-cross final-cross) 2.0f0))
+                               (t 0.0f0)))
 
-             (cross-pos (+ cross-start cross-offset)))
+               (cross-pos (+ cross-start cross-offset)))
 
-        ;; Route output
-        (if is-row-p 
-            (arrange-tree c-lid cursor    cross-pos final-main  final-cross)
-            (arrange-tree c-lid cross-pos cursor    final-cross final-main)
-            )
+          ;; Route output
+          (if is-row-p 
+              (arrange-tree c-lid cursor    cross-pos final-main  final-cross)
+              (arrange-tree c-lid cross-pos cursor    final-cross final-main)
+              )
 
-        (incf cursor (+ final-main parent-gap))
-        ))))
+          (incf cursor (+ final-main parent-gap))
+          )))))
 
 
 (defun transform-and-clip-tree (node-id parent-abs-x parent-abs-y

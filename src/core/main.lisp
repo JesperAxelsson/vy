@@ -5,17 +5,17 @@
 (defun setup ()
   (log:info "Running setup")
   (let* ((btn     (make-instance 'button :width 160.0 :height 60.0
-                                 :children (list (make-instance 'label :text "Press"))))
+                                 :children (list (make-instance 'label :text "Press 107"))))
          (switch  (make-instance 'toggle-switch ))
          (switch2 (make-instance 'toggle-switch ))
          (switch3 (make-instance 'toggle-switch ))
-         (label   (make-instance 'label :text "This is bananas" ))
+         (label   (make-instance 'label :text "This is bananas and what else is there" :font-size 24.0))
          (btn2    (make-instance 'button 
                                  :color #x884588FF
                                  :children (list (make-instance 'label :text "Mah Button"))))
          (panel   (make-instance 'col
                                  :bg-color #x334F33f2 
-                                 :width  200.0
+                                 :width  120.0
                                  :height 100.0
                                  :children (list switch btn label switch2 btn2 switch3)))
          (app-root (make-instance 'window-root

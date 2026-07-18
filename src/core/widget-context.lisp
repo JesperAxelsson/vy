@@ -159,7 +159,8 @@
 
 
 (defun allocate-widget (&key (parent       +null-id+)
-                             (component-id +null-id+))
+                             (component-id +null-id+)
+                             (type         :none))
   "Allocates a widget and returns its stable Logical ID."
   (wc-ensure-capacity *widget-context*)
 
@@ -174,7 +175,7 @@
       (let ((lid (slot-allocate id-map p-idx)))
         
         ;; Initialize topology to "empty" state
-        (setf (aref types p-idx)  :none)
+        (setf (aref types p-idx)  type)
         (setf (aref states p-idx) 0)
 
         ;; Setup relations

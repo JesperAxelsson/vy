@@ -59,13 +59,13 @@ return nil to continue  propagation"))
 ;; === Base implementation === 
 
 (defmethod mount ((comp vy-component) parent-comp)
-  (log:info "Mounting: ~A" comp)
+  ;; (log:info "Mounting: ~A" comp)
   (setf (parent comp) parent-comp)
   comp)
 
 (defmethod mount ((comp vy-container) parent-comp)
   (call-next-method)
-  (log:info "Mounting children: ~A" comp)
+  ;; (log:info "Mounting children: ~A" comp)
 
   (loop for child in (children comp)
         do (mount child comp))
