@@ -18,32 +18,25 @@
                                       :z-level 1
                                       ;; :type :rectangle :color 
                                       )))
-    (with-wc (id-map first-primitive-ids dirty-p
-                     xs ys ws hs
-                     req-ws req-hs gaps
-                     flex-grows layout-masks
-                     component-ids)
-        *widget-context*
-      (let ((w-idx (slot-lookup id-map widget-id)))
+    (with-widget widget-id
 
-        ;; Store position 
-        (setf (aref xs w-idx) x)
-        (setf (aref ys w-idx) y)
-        (setf (aref ws w-idx) w)
-        (setf (aref hs w-idx) h)
+            ;; Store position 
+            (setf %x x)
+            (setf %y y)
+            (setf %w w)
+            (setf %h h)
 
-        ;; Store requested size
-        (setf (aref req-ws w-idx)     w)
-        (setf (aref req-hs w-idx)     h)
-        (setf (aref gaps w-idx)       gap) 
-        (setf (aref flex-grows w-idx) flex-grow)
-        (setf (aref layout-masks w-idx)  (make-layout-mask direction justify align)) ;;  eh, add later
-        ;; (format t "Req w: ~A h: ~A ~%" (aref req-ws w-idx)
-        ;; (aref req-hs w-idx))
+            ;; Store requested size
+            (setf %req-w       w)
+            (setf %req-h       h)
+            (setf %gap         gap) 
+            (setf %flex-grow   flex-grow)
+            (setf %layout-mask (make-layout-mask direction justify align)) ;;  eh, add later
+            ;; (format t "Req w: ~A h: ~A ~%" (aref req-ws w-idx)
+            ;; (aref req-hs w-idx))
         
+            ;; Store meta info
+            (setf %first-primitive-id prim-id)
 
-        ;; Store meta info
-        (setf (aref first-primitive-ids w-idx) prim-id)
-
-        widget-id
-        ))))
+            widget-id
+            )))

@@ -16,29 +16,25 @@
                                 :type :text))
          (safe-text (if text (princ-to-string text) "")))
 
-    (with-wc (id-map types metadata
-                     xs ys ws hs req-ws req-hs
-                     layout-masks first-primitive-ids dirty-p)
-        *widget-context*
-      (let ((w-idx (slot-lookup id-map w-id))
-            (payload (list :text      safe-text 
+    (with-widget w-id
+      (let ((payload (list :text      safe-text 
                            :font-size font-size 
                            :bold      bold 
                            :italic    italic 
                            :underline underline))
             )
-        (setf (aref metadata w-idx) payload)
+        (setf %metadata payload)
 
         (let ((mask (make-layout-mask +dir-row+ +justify-start+ +align-start+) ))
           (update-layout-mask mask +size-byte+ (logior +size-fixed-w+ +size-fixed-h+))
-          (setf (aref layout-masks w-idx) mask))
+          (setf %layout-mask mask))
 
         ;; Add underlaying primitive
         (let ((prim-id (allocate-primitive :color color 
                                            :z-level 0
                                            :type :text
                                            :payload payload)))
-          (setf (aref first-primitive-ids w-idx) prim-id))
+          (setf %first-primitive-id prim-id))
 
         w-id
         ))

@@ -13,30 +13,24 @@
     ;; Link the primitives together
     (link-primitive bg-prim knob-prim)
 
-    (with-wc (id-map first-primitive-ids component-ids
-                     xs ys ws hs req-ws req-hs
-                     types primitive-refs metadata)
-        *widget-context*
-      (let ((w-idx (slot-lookup id-map w-id)))
+    (with-widget w-id
         ;; Core widget data for layout
-        (setf (aref xs w-idx) 0.0)
-        (setf (aref ys w-idx) 0.0)
-        (setf (aref ws w-idx) w)
-        (setf (aref hs w-idx) h)
-        (setf (aref req-ws w-idx) w)
-        (setf (aref req-hs w-idx) h)
-        (setf (aref first-primitive-ids w-idx) bg-prim)
+        (setf %x       0.0)
+        (setf %y       0.0)
+        (setf %w       w)
+        (setf %h       h)
+        (setf %req-w   w)
+        (setf %req-h   h)
+        (setf %first-primitive-id bg-prim)
 
         ;; Add meta data
-        (setf (aref types w-idx) :toggle)
-        (setf (aref primitive-refs w-idx) (list :bg bg-prim :knob knob-prim))
-        (setf (aref metadata w-idx) (list :is-on is-on))
+        (setf %type          :toggle)
+        (setf %primitive-ref (list :bg bg-prim :knob knob-prim))
+        (setf %metadata      (list :is-on is-on))
         
         ;; Link to component
         (when component-id
-          (setf (aref component-ids w-idx) component-id))
-
-        ))
+          (setf %component-id component-id)))
     w-id
     ))
 

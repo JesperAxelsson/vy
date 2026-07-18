@@ -14,29 +14,24 @@
   (assert (not (null parent)) () "parent sparentould not be null")
   (assert (not (null component-id)) () "component-id scomponent-idould not be null")
   
-  (let* ((w-id (allocate-widget :parent parent
-                                :component-id component-id)))
-    (with-wc (id-map dirty-p types
-                     xs ys ws hs
-                     req-ws req-hs gaps
-                     flex-grows layout-masks
-                     first-primitive-ids component-ids)
-        *widget-context*
-      (let ((w-idx (slot-lookup id-map w-id))
-            (safe-w (if w (float w) 0.0))
+  (let ((w-id (allocate-widget :parent parent
+                               :component-id component-id
+                               :type :container)))
+    (with-widget w-id
+      (let ((safe-w (if w (float w) 0.0))
             (safe-h (if h (float h) 0.0)))
 
         ;; Store position 
-        (setf (aref xs w-idx) 0.0
-              (aref ys w-idx) 0.0
-              (aref ws w-idx) safe-w
-              (aref hs w-idx) safe-h
-              (aref req-ws w-idx) safe-w
-              (aref req-hs w-idx) safe-h)
+        (setf %x     0.0
+              %y     0.0
+              %w     safe-w
+              %h     safe-h
+              %req-w safe-w
+              %req-h safe-h)
 
         ;; Layout parameters
-        (setf (aref gaps w-idx)       gap) 
-        (setf (aref flex-grows w-idx) flex-grow)
+        (setf %gap       gap) 
+        (setf %flex-grow flex-grow)
 
         ;; Determine the layout mask
         (let ((mask (make-layout-mask direction justify align) )
@@ -52,17 +47,14 @@
           
           (update-layout-mask mask +size-byte+ size-flags)
 
-          (setf (aref layout-masks w-idx) mask))
-        
-
-        (setf (aref types w-idx) :container)
+          (setf %layout-mask mask))
 
         (if bg-color
             (let ((bg-prim (allocate-primitive :color bg-color :z-level 0)))
-              (setf (aref first-primitive-ids w-idx) bg-prim))
-            (setf (aref first-primitive-ids w-idx) +null-id+)
+              (setf %first-primitive-id bg-prim))
+            (setf %first-primitive-id +null-id+)
             )
 
-        (setf (aref dirty-p w-idx) t))
+        (setf %dirty t))
       w-id))
   )

@@ -87,7 +87,55 @@
 (define-widget-property component-id wc-component-ids)
 
 
-;; (define-widget-property color wc-colors)
+(defmacro with-widget (logical-id &body body)
+  "Exposes widget SoA fields as local variables prefixed with %.
+   Any (setf %w 10.0) compiles to (setf (aref ws idx) 10.0)"
+  `(with-wc (id-map types count
+                    xs ys ws hs 
+                    req-xs req-ys req-ws req-hs
+                    clip-xs clip-ys clip-ws clip-hs
+                    gaps layout-masks flex-grows
+                    primitive-refs first-primitive-ids 
+                    dirty-p metadata states
+                    component-ids
+                    parent-ids
+                    first-child-ids last-child-ids  
+                    next-sibling-ids prev-sibling-ids
+                    )
+       *widget-context*
+     (let ((%idx (slot-lookup id-map ,logical-id)))
+       (when %idx
+         (symbol-macrolet ((%type                (aref types               %idx))
+                           (%x                   (aref xs                  %idx))
+                           (%y                   (aref ys                  %idx))
+                           (%w                   (aref ws                  %idx))
+                           (%h                   (aref hs                  %idx))
+                           (%req-x               (aref req-xs              %idx))
+                           (%req-y               (aref req-ys              %idx))
+                           (%req-w               (aref req-ws              %idx))
+                           (%req-h               (aref req-hs              %idx))
+                           (%clip-x              (aref clip-xs             %idx))
+                           (%clip-y              (aref clip-ys             %idx))
+                           (%clip-w              (aref clip-ws             %idx))
+                           (%clip-h              (aref clip-hs             %idx))
+                           (%gap                 (aref gaps                %idx))
+                           (%layout-mask         (aref layout-masks        %idx))
+                           (%flex-grow           (aref flex-grows          %idx))
+                           (%primitive-ref       (aref primitive-refs      %idx))
+                           (%first-primitive-id  (aref first-primitive-ids %idx))
+                           (%dirty               (aref dirty-p             %idx))
+                           (%metadata            (aref metadata            %idx))
+                           (%state               (aref states              %idx))
+                           (%component-id        (aref component-ids       %idx))
+                           (%parent-id           (aref parent-ids          %idx))
+                           (%first-child-id      (aref first-child-ids     %idx))
+                           (%last-child-id       (aref last-child-ids      %idx))
+                           (%next-sibling-id     (aref next-sibling-ids    %idx))
+                           (%prev-sibling-id     (aref prev-sibling-ids    %idx))
+                           )
+           ,@body))
+       ))
+  );; (define-widget-property color wc-colors)
 ;; (define-widget-property z     wc-z-levels)
 
 ;; --- Direction ---
@@ -163,10 +211,8 @@
                              (type         :none))
   "Allocates a widget and returns its stable Logical ID."
   (wc-ensure-capacity *widget-context*)
-
-  (with-wc (count id-map 
-                  parent-ids first-child-ids next-sibling-ids prev-sibling-ids last-child-ids
-                  types states first-primitive-ids component-ids)
+      
+  (with-wc (count id-map)
       *widget-context*
     (let ((p-idx count))
       ;; Claim the slot
@@ -174,26 +220,28 @@
       
       (let ((lid (slot-allocate id-map p-idx)))
         
-        ;; Initialize topology to "empty" state
-        (setf (aref types p-idx)  type)
-        (setf (aref states p-idx) 0)
-
-        ;; Setup relations
-        (setf (aref parent-ids p-idx)           +null-id+)
-        (setf (aref first-child-ids p-idx)      +null-id+)
-        (setf (aref last-child-ids p-idx)       +null-id+)
-        (setf (aref next-sibling-ids p-idx)     +null-id+)
-        (setf (aref prev-sibling-ids p-idx)     +null-id+)
-        (setf (aref first-primitive-ids p-idx)  +null-id+)
-
-        ;; Attach to parent if requested
-        (when (not (null-id-p parent))
-          (widget-add-child parent lid))
+        (with-widget lid
         
-        ;; Consider moving this into the allocate widget.
-        (setf (aref component-ids p-idx) component-id) 
+          ;; Initialize topology to "empty" state
+          (setf %type  type)
+          (setf %state 0)
 
-        lid))))
+          ;; Setup relations
+          (setf %parent-id           +null-id+)
+          (setf %first-child-id      +null-id+)
+          (setf %last-child-id       +null-id+)
+          (setf %next-sibling-id     +null-id+)
+          (setf %prev-sibling-id     +null-id+)
+          (setf %first-primitive-id  +null-id+)
+
+          ;; Attach to parent if requested
+          (when (not (null-id-p parent))
+            (widget-add-child parent lid))
+        
+          ;; Consider moving this into the allocate widget.
+          (setf %component-id component-id) 
+
+          lid)))))
 
 
 (defun widget-add-child (parent-lid child-lid)
@@ -401,3 +449,4 @@
 (defun reset-widget-context (&optional (ctx *widget-context*))
   (setf (wc-count ctx) 0)
   (vy.slot-map:reset-slot-map (wc-id-map ctx)))
+

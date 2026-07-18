@@ -31,17 +31,7 @@
 
   (log:info "Switch mouse down ~A" (component-id comp))
 
-  (with-wc (id-map metadata dirty-p)
-      *widget-context*
-    (let* ((w-id (root-widget comp))
-           (w-idx (slot-lookup id-map w-id))
-           )
-      
-      (setf (getf (aref metadata w-idx) :is-on) (switch-state comp))
-      (setf (aref dirty-p w-idx) t)
+  (with-widget (root-widget comp)
+      (setf (getf %metadata :is-on) (switch-state comp))
+      (setf %dirty t)
       ))
-  
-  ;; Bubble?!
-  ;; (when (parent comp)
-    ;; (handle-ui-event (parent comp) event))
-  )

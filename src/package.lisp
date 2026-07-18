@@ -212,6 +212,36 @@
            ;; Registry
            #:register-widget-callback 
            #:get-widget-callback
+
+           ;; with-widget macro...
+           #:with-widget
+           #:%type              
+           #:%x                 
+           #:%y                 
+           #:%w                 
+           #:%h                 
+           #:%req-x             
+           #:%req-y             
+           #:%req-w             
+           #:%req-h             
+           #:%clip-x            
+           #:%clip-y            
+           #:%clip-w            
+           #:%clip-h            
+           #:%gap               
+           #:%layout-mask       
+           #:%flex-grow         
+           #:%primitive-ref     
+           #:%first-primitive-id
+           #:%dirty             
+           #:%metadata                        
+           #:%state             
+           #:%component-id      
+           #:%parent-id         
+           #:%first-child-id    
+           #:%last-child-id     
+           #:%next-sibling-id   
+           #:%prev-sibling-id   
            ))
 
 ;; Actual widget implementations
