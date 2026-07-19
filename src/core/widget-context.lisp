@@ -31,17 +31,17 @@
            ;; Relative positions
            (rel-xs single-float 0.0)
            (rel-ys single-float 0.0)
-           
+
            ;; Clip
            (clip-xs single-float 0.0)
            (clip-ys single-float 0.0)
            (clip-ws single-float 0.0)
            (clip-hs single-float 0.0)
-           
+
            ;; Scroll
            (scroll-xs single-float 0.0)
            (scroll-ys single-float 0.0)
-           
+
            ;; Content
            (content-ws single-float 0.0)
            (content-hs single-float 0.0)
@@ -51,7 +51,7 @@
            (pad-rs single-float 0.0)
            (pad-ts single-float 0.0)
            (pad-bs single-float 0.0)
-           
+
            ;; Layout
            (req-ws        single-float 0.0)
            (req-hs        single-float 0.0)
@@ -62,7 +62,7 @@
            ;; Render Link
            (first-primitive-ids logical-id +null-id+)
            (primitive-refs      list       nil)
-           
+
            ;; UI Link
            (component-ids       logical-id +null-id+)
 
@@ -70,36 +70,22 @@
            (metadata            list       nil)
            ))
 
-  
+
 ;; === Properties ===
-
-(defmacro define-widget-property (prop source)
-  `(define-property *widget-context* widget wc-id-map ,prop ,source))
-
-(define-widget-property x            wc-xs)
-(define-widget-property y            wc-ys)
-(define-widget-property w            wc-ws)
-(define-widget-property h            wc-hs)
-(define-widget-property gap          wc-gaps)
-(define-widget-property flex-grow    wc-flex-grows)
-(define-widget-property dirty-p      wc-dirty-p)
-(define-widget-property state        wc-states)
-(define-widget-property component-id wc-component-ids)
-
 
 (defmacro with-widget (logical-id &body body)
   "Exposes widget SoA fields as local variables prefixed with %.
    Any (setf %w 10.0) compiles to (setf (aref ws idx) 10.0)"
   `(with-wc (id-map types count
-                    xs ys ws hs 
+                    xs ys ws hs
                     req-xs req-ys req-ws req-hs
                     clip-xs clip-ys clip-ws clip-hs
                     gaps layout-masks flex-grows
-                    primitive-refs first-primitive-ids 
+                    primitive-refs first-primitive-ids
                     dirty-p metadata states
                     component-ids
                     parent-ids
-                    first-child-ids last-child-ids  
+                    first-child-ids last-child-ids
                     next-sibling-ids prev-sibling-ids
                     )
        *widget-context*
@@ -131,77 +117,28 @@
                            (%first-child-id      (aref first-child-ids     %idx))
                            (%last-child-id       (aref last-child-ids      %idx))
                            (%next-sibling-id     (aref next-sibling-ids    %idx))
-                           (%prev-sibling-id     (aref prev-sibling-ids    %idx))
-                           )
-           ,@body))
-       ))
-  );; (define-widget-property color wc-colors)
-;; (define-widget-property z     wc-z-levels)
-
-;; --- Direction ---
-
-(defun widget-direction (widget-id &optional (ctx *widget-context*))
-  (when-let* ((idx (valid-index-p (slot-lookup (wc-id-map ctx) widget-id)))
-              (mask (aref (wc-layout-masks ctx) idx)))
-    (multiple-value-bind (dir justify align) (unpack-layout-mask mask)
-      (declare (ignore justify align))
-      dir)))
-
-(export 'widget-direction)
+                           (%prev-sibling-id     (aref prev-sibling-ids    %idx)))
 
 
-(defun (setf widget-direction)
-    (new-direction widget-id &optional (ctx *widget-context*))
-  (when-let* ((idx (valid-index-p (slot-lookup (wc-id-map ctx) widget-id))))
-    (update-layout-mask (aref (wc-layout-masks ctx) idx)
-                        +dir-byte+ 
-                        new-direction)
-    new-direction))
+           (macrolet (;; State handling
+                      (add-state    (flag) `(setf %state (logior   %state ,flag)))
+                      (remove-state (flag) `(setf %state (logandc2 %state ,flag)))
+                      (toggle-state (flag) `(setf %state (logxor   %state ,flag)))
+                      (has-state-p  (flag) `(not (zerop  (logand   %state ,flag))))
 
-(export 'widget-direction)
+                      ;; Layout handling
+                      (set-direction (dir)     `(setf %layout-mask (dpb ,dir     +dir-byte+     %layout-mask)))
+                      (set-justify   (justify) `(setf %layout-mask (dpb ,justify +justify-byte+ %layout-mask)))
+                      (set-align     (align)   `(setf %layout-mask (dpb ,align   +align-byte+   %layout-mask)))
 
-;; --- Justify ---
+                      ;; Size handlinG
+                      (add-size-flag    (flag) `(setf %layout-mask (dpb (logior   (ldb +size-byte+ %layout-mask) ,flag) +size-byte+ %layout-mask)))
+                      (remove-size-flag (flag) `(setf %layout-mask (dpb (logandc2 (ldb +size-byte+ %layout-mask) ,flag) +size-byte+ %layout-mask)))
+                      (has-size-flag-p  (flag) `(not (zerop (logand (ldb +size-byte+ %mask) ,flag))))
+                      )
 
-(defun widget-justify (widget-id &optional (ctx *widget-context*))
-  (when-let* ((idx (valid-index-p (slot-lookup (wc-id-map ctx) widget-id)))
-              (mask (aref (wc-layout-masks ctx) idx)))
-    (multiple-value-bind (dir justify align) (unpack-layout-mask mask)
-      (declare (ignore justify align))
-      dir)))
-
-(export 'widget-justify)
-
-(defun (setf widget-justify)
-    (new-justify widget-id &optional (ctx *widget-context*))
-  (when-let* ((idx (valid-index-p (slot-lookup (wc-id-map ctx) widget-id))))
-    (update-layout-mask (aref (wc-layout-masks ctx) idx)
-                        +dir-byte+ 
-                        new-justify)
-    new-justify))
-
-(export 'widget-justify)
-
-
-;; --- Align ---
-
-(defun widget-align (widget-id &optional (ctx *widget-context*))
-  (when-let* ((idx (valid-index-p (slot-lookup (wc-id-map ctx) widget-id)))
-              (mask (aref (wc-layout-masks ctx) idx)))
-    (multiple-value-bind (dir justify align) (unpack-layout-mask mask)
-      (declare (ignore justify align))
-      dir)))
-
-(export 'widget-align)
-
-(defun (setf widget-align)
-    (new-align widget-id &optional (ctx *widget-context*))
-  (when-let* ((idx (valid-index-p (slot-lookup (wc-id-map ctx) widget-id))))
-    (update-layout-mask (aref (wc-layout-masks ctx) idx)
-                        +dir-byte+ 
-                        new-align)
-    new-align))
-
-(export 'widget-align)
+             ,@body)))
+       )))
 
 ;; === Implementation ===
 
@@ -211,17 +148,17 @@
                              (type         :none))
   "Allocates a widget and returns its stable Logical ID."
   (wc-ensure-capacity *widget-context*)
-      
+
   (with-wc (count id-map)
       *widget-context*
     (let ((p-idx count))
       ;; Claim the slot
       (incf count)
-      
+
       (let ((lid (slot-allocate id-map p-idx)))
-        
+
         (with-widget lid
-        
+
           ;; Initialize topology to "empty" state
           (setf %type  type)
           (setf %state 0)
@@ -237,23 +174,23 @@
           ;; Attach to parent if requested
           (when (not (null-id-p parent))
             (widget-add-child parent lid))
-        
+
           ;; Consider moving this into the allocate widget.
-          (setf %component-id component-id) 
+          (setf %component-id component-id)
 
           lid)))))
 
 
 (defun widget-add-child (parent-lid child-lid)
   "Appends a child to a parent's UI tree"
-  (with-wc (id-map parent-ids first-child-ids next-sibling-ids prev-sibling-ids last-child-ids) 
+  (with-wc (id-map parent-ids first-child-ids next-sibling-ids prev-sibling-ids last-child-ids)
       *widget-context*
     (let ((p-idx (slot-lookup id-map parent-lid))
           (c-idx (slot-lookup id-map child-lid)))
       (when (and p-idx c-idx)
         ;; The child should point to the parent
         (setf (aref parent-ids c-idx) parent-lid)
-        
+
         ;; Check if the parent already has children
         (let ((last-child-lid (aref last-child-ids p-idx)))
           (if (= last-child-lid +null-id+)
@@ -267,7 +204,7 @@
 
                 ;; Link the new child back to new old tail
                 (setf (aref prev-sibling-ids c-idx) last-child-lid)
-                
+
                 ;; Update the widget tail
                 (setf (aref last-child-ids p-idx) child-lid)
                 )))
@@ -285,7 +222,7 @@
            (prev-sib-lid    (aref prev-sibling-ids    idx))
            (first-prim-id   (aref first-primitive-ids idx))
            )
-      
+
       (loop for cur-lid = first-child-lid then next-lid
             while (/= cur-lid +null-id+)
 
@@ -300,18 +237,18 @@
              (n-pid (when has-next (slot-lookup id-map next-sib-lid)))
              (p-pid (when has-prev (slot-lookup id-map prev-sib-lid)))
              )
-        
+
         (if n-pid
             (setf (aref prev-sibling-ids n-pid) prev-sib-lid)
             (when (/= parent-lid +null-id+)
               (setf (aref last-child-ids (slot-lookup id-map parent-lid)) prev-sib-lid)))
-        
+
         (if p-pid
             (setf (aref next-sibling-ids p-pid) next-sib-lid)
             (when (/= parent-lid +null-id+)
               (setf (aref first-child-ids (slot-lookup id-map parent-lid)) next-sib-lid)))
         )
-      
+
       ;; Engine Sync
       (when (/= first-prim-id +null-id+)
         ;; Remove primites attached to widget
@@ -348,9 +285,9 @@
           ;; Give widget a chance to update primitives
           (when-let ((sync-cb (get-widget-callback type :sync)))
             (funcall sync-cb idx x y w h refs meta))
-          
+
           (sync-primitive (aref first-primitive-ids idx)
-                          x y w h 
+                          x y w h
                           cx cy cw ch)
           (setf (aref dirty-p idx) nil))))))
 
@@ -385,29 +322,29 @@
 
 (defun point-in-rect (mx my x y w h)
   (declare (type single-float mx my x y w h))
-  (and (>= mx x) 
+  (and (>= mx x)
        (<= mx (+ x w))
-       (>= my y) 
+       (>= my y)
        (<= my (+ y h))))
 
 (defun hit-test-tree (node-id mx my)
   "Find widget under the cursor in reverse order"
   (declare (type logical-id node-id)
            (type single-float mx my))
-  
+
 
   (with-wc (id-map states dirty-p clip-xs clip-ys clip-ws clip-hs) *widget-context*
     (let ((p-idx (slot-lookup id-map node-id)))
-      
+
       ;; (log:info "Check widget before ~A ~A" p-idx node-id)
 
       (when (null p-idx) (return-from hit-test-tree +null-id+))
 
 
       (let* ((child-consumed nil)
-             (x (aref clip-xs p-idx)) 
+             (x (aref clip-xs p-idx))
              (y (aref clip-ys p-idx))
-             (w (aref clip-ws p-idx)) 
+             (w (aref clip-ws p-idx))
              (h (aref clip-hs p-idx))
              (inside-p (and (> w 0.0f0)
                             (> h 0.0f0)
@@ -426,7 +363,7 @@
           (or child-consumed node-id))))))
 
 (defun scroll-widget (lid dy)
-  (with-wc (id-map scroll-ys hs content-hs) 
+  (with-wc (id-map scroll-ys hs content-hs)
       *widget-context*
     (let* ((idx (slot-lookup id-map lid))
 
@@ -434,7 +371,7 @@
            (viewport-h (aref hs         idx))
            (virtual-h  (aref content-hs idx))
 
-           (max-scroll (max 0.0 (- virtual-h viewport-h)))             
+           (max-scroll (max 0.0 (- virtual-h viewport-h)))
 
            (current-scroll (aref scroll-ys idx))
            (new-scroll (- current-scroll (* dy 20.0)))
@@ -449,4 +386,3 @@
 (defun reset-widget-context (&optional (ctx *widget-context*))
   (setf (wc-count ctx) 0)
   (vy.slot-map:reset-slot-map (wc-id-map ctx)))
-

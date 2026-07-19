@@ -24,11 +24,8 @@
                            :underline underline))
             )
         (setf %metadata payload)
-
-        (let ((mask (make-layout-mask +dir-row+ +justify-start+ +align-start+) ))
-          (update-layout-mask mask +size-byte+ (logior +size-fixed-w+ +size-fixed-h+))
-          (setf %layout-mask mask))
-
+        (setf %layout-mask  (make-layout-mask +dir-row+ +justify-start+ +align-start+ +size-fixed-both+))
+        
         ;; Add underlaying primitive
         (let ((prim-id (allocate-primitive :color color 
                                            :z-level 0

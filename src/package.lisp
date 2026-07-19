@@ -1,21 +1,21 @@
 ;; The Goal and 3-Tier Architecture
-;; Our overarching goal is to merge the blistering, zero-allocation speed of 
-;; a C-style native GUI (like FLTK) with the declarative developer experience 
-;; of modern frameworks (like Vue and Flutter). We achieve this through a strictly 
-;; decoupled 3-tier architecture. At the foundation is the Data-Oriented Backend, 
-;; a flat memory arena that strictly handles Flexbox math, hit-testing, and GPU 
-;; rendering. Above that sits a layer of "Fat" CLOS Components—stateful, persistent 
-;; objects that manage UI lifecycles, memory recycling for virtual lists, and safely 
-;; survive live-code hot-reloads. Tying it all together is a Declarative DSL Macro 
-;; that allows developers to write clean, nested UI templates which seamlessly compile 
+;; Our overarching goal is to merge the blistering, zero-allocation speed of
+;; a C-style native GUI (like FLTK) with the declarative developer experience
+;; of modern frameworks (like Vue and Flutter). We achieve this through a strictly
+;; decoupled 3-tier architecture. At the foundation is the Data-Oriented Backend,
+;; a flat memory arena that strictly handles Flexbox math, hit-testing, and GPU
+;; rendering. Above that sits a layer of "Fat" CLOS Components—stateful, persistent
+;; objects that manage UI lifecycles, memory recycling for virtual lists, and safely
+;; survive live-code hot-reloads. Tying it all together is a Declarative DSL Macro
+;; that allows developers to write clean, nested UI templates which seamlessly compile
 ;; down into blazing-fast DOD array instructions.
 ;; The tiers are:
 ;; - Components - CLOS - Has one root widget but can have more if needed
 ;; - Widgets    - SoA  - Has one root primitive but can store more in primitives-refs p-list
-;; - Primitives - SoA 
+;; - Primitives - SoA
 ;;
 ;; The two base component are vy-component and vy-container
-;; 
+;;
 ;; State of implementation
 ;; - Rendering with Cairo
 ;; - Basic flexbox layout
@@ -23,7 +23,7 @@
 ;;    - Some basic events can live with the widget
 ;;    - More complex behavior that depend on state lives with components
 ;; - Logical Tree (CLOS components): Storing use intent, heirarchy and state
-;; - Physical Tree (DOD widgets): 
+;; - Physical Tree (DOD widgets):
 ;; - Input & Hit-testing: Widget calls it's component
 ;; - Event Bubbling: Components bubbles up its events to its parent
 ;; - Dirty tracking in both widget and primitive
@@ -74,49 +74,50 @@
            ;; Null
            #:+null-index+
            #:+null-id+
-           #:null-id-p  
+           #:null-id-p
            #:null-index-p
-           #:valid-id-p 
+           #:valid-id-p
            #:valid-index-p
            ;; Layout Byte
            #:+dir-byte+
            #:+justify-byte+
            #:+align-byte+
-           
+
            ;; Layout Direction
            #:+dir-absolute+
            #:+dir-row+
            #:+dir-col+
 
            ;; Layout Justify
-           #:+justify-start+  
-           #:+justify-center+  
-           #:+justify-end+    
-           #:+justify-evenly+ 
+           #:+justify-start+
+           #:+justify-center+
+           #:+justify-end+
+           #:+justify-evenly+
            #:+justify-between+
 
            ;; Layout Align
-           #:+align-start+    
-           #:+align-center+   
-           #:+align-end+      
-           #:+align-stretch+  
+           #:+align-start+
+           #:+align-center+
+           #:+align-end+
+           #:+align-stretch+
 
            ;; Layout Size
            #:+size-byte+
            #:+size-fixed-w+
            #:+size-fixed-h+
+           #:+size-fixed-both+
 
            ;; Layout Utils
            #:make-layout-mask
-           #:update-layout-mask
            #:unpack-layout-mask
 
            ;; Interaction
            #:state-mask
-           #:+state-hover+  
+           #:+state-hover+
            #:+state-pressed+
            #:+state-focused+
 
+           ;; Stopwatch
            #:*stopwatch-enabled*
            #:with-stopwatch
            ))
@@ -136,9 +137,9 @@
            ;; #:slot-deallocate ;; I think only slot-remove-and-swap is needed
            #:slot-lookup
            #:reset-slot-map
-           
+
            #:format-id
-           
+
            #:define-property
            ))
 
@@ -197,8 +198,8 @@
   (:use #:cl #:alexandria #:trivia #:vy.slot-map #:vy.soa #:vy.utils #:vy.render-context)
   (:export #:*widget-context*
            #:create-widget-context
-           #:allocate-widget 
-           #:widget-remove 
+           #:allocate-widget
+           #:widget-remove
            #:widget-add-child
            #:sync-widgets-to-renderer
            #:with-wc
@@ -210,38 +211,52 @@
            #:reset-widget-context
 
            ;; Registry
-           #:register-widget-callback 
+           #:register-widget-callback
            #:get-widget-callback
 
            ;; with-widget macro...
            #:with-widget
-           #:%type              
-           #:%x                 
-           #:%y                 
-           #:%w                 
-           #:%h                 
-           #:%req-x             
-           #:%req-y             
-           #:%req-w             
-           #:%req-h             
-           #:%clip-x            
-           #:%clip-y            
-           #:%clip-w            
-           #:%clip-h            
-           #:%gap               
-           #:%layout-mask       
-           #:%flex-grow         
-           #:%primitive-ref     
+           #:%type
+           #:%x
+           #:%y
+           #:%w
+           #:%h
+           #:%req-x
+           #:%req-y
+           #:%req-w
+           #:%req-h
+           #:%clip-x
+           #:%clip-y
+           #:%clip-w
+           #:%clip-h
+
+           #:%gap
+;; Stopwatch           #:%layout-mask
+           #:%flex-grow
+           #:%primitive-ref
            #:%first-primitive-id
-           #:%dirty             
-           #:%metadata                        
-           #:%state             
-           #:%component-id      
-           #:%parent-id         
-           #:%first-child-id    
-           #:%last-child-id     
-           #:%next-sibling-id   
-           #:%prev-sibling-id   
+           #:%dirty
+           #:%metadata
+           #:%state
+           #:%component-id
+           #:%parent-id
+           #:%first-child-id
+           #:%last-child-id
+           #:%next-sibling-id
+           #:%prev-sibling-id
+
+           #:add-state
+           #:remove-state
+           #:toggle-state
+           #:has-state-p
+
+           #:set-direction
+           #:set-justify
+           #:set-align
+
+           #:add-size-flag
+           #:remove-size-flag
+           #:has-size-flag-p
            ))
 
 ;; Actual widget implementations
@@ -267,10 +282,10 @@
            ))
 
 (uiop:define-package #:vy.component
-  (:use #:cl #:alexandria #:trivia 
-        #:vy.widget         
+  (:use #:cl #:alexandria #:trivia
+        #:vy.widget
         #:vy.widget-context
-        #:vy.slot-map 
+        #:vy.slot-map
         #:vy.utils)
   (:export #:*component-registry*
            #:component-registry
@@ -294,9 +309,9 @@
 
 ;; Dump site of the other stuff
 (uiop:define-package #:vy.engine
-  (:use #:cl #:alexandria #:trivia 
-        #:vy.renderer 
-        #:vy.render-context 
+  (:use #:cl #:alexandria #:trivia
+        #:vy.renderer
+        #:vy.render-context
         #:vy.widget
         #:vy.widget-context
         #:vy.layout
@@ -317,9 +332,9 @@
 
 ;; Dump site of the other stuff
 (uiop:define-package #:vy.core
-  (:use #:cl #:alexandria #:trivia 
-        #:vy.renderer 
-        #:vy.render-context 
+  (:use #:cl #:alexandria #:trivia
+        #:vy.renderer
+        #:vy.render-context
         #:vy.widget ;; Really needed?
         #:vy.widget-context
         #:vy.layout ;; Really needed?
@@ -336,4 +351,3 @@
 (trivial-package-local-nicknames:add-package-local-nickname :bt    :bordeaux-threads        :vy.core)
 (trivial-package-local-nicknames:add-package-local-nickname :gl    :cl-opengl               :vy.core)
 (trivial-package-local-nicknames:add-package-local-nickname :cairo :cl-cairo2               :vy.core)
-

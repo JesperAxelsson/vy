@@ -70,10 +70,10 @@
 
 (defun lookup-component-by-widget (widget-id)
   (when (and (not (null widget-id)) (not  (null-id-p widget-id)))
-    (when-let* ((wid     (valid-id-p widget-id))
-                (comp-id (valid-id-p (widget-component-id wid))))
-      (lookup-component *component-registry* comp-id)
-      )))
+    (with-widget widget-id
+      (when-let* ((comp-id (valid-id-p %component-id)))
+        (lookup-component *component-registry* comp-id)
+        ))))
 
 (defun process-mouse-hover (engine mouse-x mouse-y)
   (let ((new-id (hit-test-tree (engine-root engine) mouse-x mouse-y))

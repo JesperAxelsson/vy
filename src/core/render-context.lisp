@@ -9,7 +9,7 @@
   :arrays (;; Hot arrays
            (types     keyword          :rect)
            (payloads  t                nil)
-           
+
            (xs        single-float     0.0)
            (ys        single-float     0.0)
            (rel-xs    single-float     0.0)
@@ -21,7 +21,7 @@
            (clip-ys   single-float     0.0)
            (clip-ws   single-float     0.0)
            (clip-hs   single-float     0.0)
-           
+
            ;; Colors packed as 32-bit integers (A-R-G-B)
            (colors    (unsigned-byte 32) 0)
 
@@ -33,33 +33,21 @@
            (next-primitive-ids logical-id +null-id+)
            ))
 
-
-(defmacro define-primitive-property (prop source)
-  `(define-property *render-context* primitive rc-id-map ,prop ,source))
-
-(define-primitive-property x rc-xs)
-(define-primitive-property y rc-ys)
-(define-primitive-property w rc-ws)
-(define-primitive-property h rc-hs)
-
-(define-primitive-property color rc-colors)
-
-
 (defun allocate-primitive (&key (color #x00000000)
                                 (z-level 1)
-                                payload 
+                                payload
                                 (x 0.0) (y 0.0) (w 0.0) (h 0.0)
-                                (type :rect)  
+                                (type :rect)
                                 (ctx *render-context*))
   (rc-ensure-capacity ctx)
 
-  (let* ((p-idx (rc-count ctx))
+  (let* ((p-idx  (rc-count ctx))
          (id-map (rc-id-map ctx))
          (new-logical-id (slot-allocate id-map p-idx)))
 
     (setf (aref (rc-types    ctx) p-idx) type)
     (setf (aref (rc-payloads ctx) p-idx) payload)
-    
+
     ;; Fill in the raw geometry data
     (setf (aref (rc-xs ctx) p-idx) x)
     (setf (aref (rc-ys ctx) p-idx) y)
@@ -67,13 +55,13 @@
     (setf (aref (rc-hs ctx) p-idx) h)
     (setf (aref (rc-colors ctx) p-idx) color)
     (setf (aref (rc-z-levels ctx) p-idx) z-level)
- 
+
     (setf (aref (rc-draw-list ctx) p-idx) p-idx)
     (setf (rc-dirty-z-p ctx) t)
-    
+
     ;; Commit our new primitive
     (incf (rc-count ctx))
-         
+
     new-logical-id
     ))
 
@@ -84,7 +72,7 @@
     ;; Fix the reverse-link before we swap
     (slot-remove-and-swap (rc-id-map ctx) logical-id)
     (rc-swap ctx p-idx)
-      
+
     (setf (rc-dirty-z-p ctx) t)))
 
 (defun sort-draw-list (&optional (ctx *render-context*))
@@ -92,7 +80,7 @@
     (let ((window (make-array (rc-count ctx) :displaced-to (rc-draw-list ctx) :element-type 'non-negative-fixnum)))
       (stable-sort window (lambda (a b) (< (aref (rc-z-levels ctx) a)
                                            (aref (rc-z-levels ctx) b))))
-     
+
       (setf (rc-dirty-z-p ctx) nil))))
 
 
@@ -144,11 +132,6 @@
                         (<= y my (+ y h)))
                (return (aref id-map ix))))))
 
-;; (defun first-primitive (lid  &optional (ctx *render-context*))
-;; "Look up next primitive id or nil/null"
-;; (aref (rc-first-primitive-ids ctx) lid)
-;; )
-
 
 (defun primitive-idx (lid  &optional (ctx *render-context*))
   "Look up primitive index by id"
@@ -167,7 +150,7 @@
 
 (defun sync-head-primitive (lid new-x new-y new-w new-h cx cy cw ch &optional (ctx *render-context*))
   "Look up next primitive id or null"
-  (with-rc (id-map xs ys ws hs rel-xs rel-ys 
+  (with-rc (id-map xs ys ws hs rel-xs rel-ys
                    clip-xs clip-ys clip-ws clip-hs)
       ctx
     (let ((idx (slot-lookup id-map lid)))
@@ -202,7 +185,7 @@
 (defun sync-primitive (lid new-x new-y new-w new-h cx cy cw ch &optional (ctx *render-context*))
   (when (valid-id-p lid)
     (sync-head-primitive lid new-x new-y new-w new-h cx cy cw ch ctx)
-  
+
     (loop for prim-id = (next-primitive lid)
           then (next-primitive prim-id)
           while (valid-id-p prim-id)

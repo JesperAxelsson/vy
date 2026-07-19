@@ -32,7 +32,7 @@
   ;; Sparse arrays: Indexed by the 24-bit logical index
   (generations      (make-array 256 :element-type '(unsigned-byte 32) :initial-element 1))
   (physical-indices (make-array 256 :element-type '(unsigned-byte 32) :initial-element 0))
-  
+
   ;; Dense array: Index by raw physical index (Matches SoA memory layout)
   (logical-ids      (make-array 256 :element-type 'logical-id         :initial-element +null-id+))
 
@@ -46,7 +46,7 @@
         (len (length (sm-physical-indices sm))))
     (loop for i from 0 below (1- len)
           do (setf (aref phys-array i) (1+ i)))
-    (setf (aref phys-array (1- len)) +null-index+)) 
+    (setf (aref phys-array (1- len)) +null-index+))
   sm)
 
 (defun make-initialized-slot-map ()
@@ -59,7 +59,7 @@
   (let* ((idx (sm-first-free sm))
          (packed-id (pack-id idx (aref (sm-generations sm) idx))))
     ;; Pop of the list
-    (setf (sm-first-free sm) 
+    (setf (sm-first-free sm)
           (aref (sm-physical-indices sm) idx))
 
     ;; Point this slot to the physical index
@@ -76,9 +76,9 @@
   (let* ((l-idx (id-index logical-id))
          (p-idx (aref (sm-physical-indices sm) l-idx))
          (tail-p-idx (1- (sm-active-count sm))))
-    
-    (%slot-deallocate sm logical-id) 
-    
+
+    (%slot-deallocate sm logical-id)
+
     ;; If we are not deleting the last id
     (when (< p-idx tail-p-idx)
       (let* ((moving-lid (aref (sm-logical-ids sm) tail-p-idx))
@@ -89,7 +89,7 @@
 
         ;; Tell the sparse array where the moving widgets new memory address is
         (setf (aref (sm-physical-indices sm) moving-l-idx) p-idx)))
-    
+
     ;; Return the index as promised
     p-idx))
 
@@ -133,7 +133,7 @@ Returns t if the ID were active, otherwise nil"
         nil)))
 
 (defun slot-reverse-lookup (sm physical-id)
-  "Returns the logical index of an physical one. 
+  "Returns the logical index of an physical one.
 No generation is checked, and we don't know if it is dead or alive."
   (if (< physical-id (sm-active-count sm))
       (the logical-id (aref (sm-logical-ids sm) physical-id))
@@ -152,7 +152,7 @@ No generation is checked, and we don't know if it is dead or alive."
       ;; Setup the next part of the free list
       (loop for i from (1- old-cap) below (1- new-cap)
             do (setf (aref new-phys i) (1+ i)))
-      
+
       (replace new-gens (sm-generations      sm))
       (replace new-phys (sm-physical-indices sm))
       (replace new-logi (sm-logical-ids      sm))
@@ -173,31 +173,3 @@ No generation is checked, and we don't know if it is dead or alive."
   "Wipes the slot map by reseting the count and free-list."
   (setf (sm-active-count sm) 0)
   (init-slot-map sm))
-
-;; === Define Property ===
-
-;; Should be in utils but needs access to slot-lookup so it is here for now...
-(defmacro define-property (default-context prefix slot-map prop source) 
-  (let* ((get-name     (create-sym-name "~A-~A"  prefix prop))
-         (new-name     (create-sym-name "new-~A" prop))
-         (id-name      (create-sym-name "~A-id"  prefix))
-         (id-accessor `(slot-lookup (,slot-map ctx) ,id-name))
-         (gen-idx      (gensym "P-ID-")))
-    `(progn
-       (defun ,get-name (,id-name &optional (ctx ,default-context))
-         (if (null-id-p ,id-name)
-             nil
-             (when-let ((,gen-idx (valid-index-p ,id-accessor)))
-               (aref (,source ctx) ,gen-idx))))
-  
-       (defun (setf ,get-name) (,new-name ,id-name &optional (ctx ,default-context))
-         (if (null-id-p ,id-name)
-             nil
-             (when-let ((,gen-idx (valid-index-p ,id-accessor)))
-               (setf (aref (,source ctx) ,id-accessor)
-                     ,new-name)
-               ,new-name)))
-       
-       (export ',get-name)
-       )))
-

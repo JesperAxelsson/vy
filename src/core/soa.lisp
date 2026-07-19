@@ -72,6 +72,9 @@
 
        ;; Resize
        (defun ,ensure-cap-fn (ctx)
+         ;; This is to speed up compilation. Can change to dev mode only if it turns out to have real performance issues.
+         (declare (notinline replace))
+         
          (let ((cap (,capacity-accessor ctx)))
            (when (>= (,count-accessor ctx) cap)
              (let* ((old-cap (if (<= cap 0) 16 cap))

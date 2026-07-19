@@ -9,8 +9,8 @@
   ;; Allocate widget
   (log:info "Build row")
   (setf (root-widget comp)
-        (create-container-widget (component-width  comp) 
-                                 (component-height comp)
+        (create-container-widget (width  comp) 
+                                 (height comp)
                                  :direction +dir-row+
                                  :bg-color (row-bg-color comp)
                                  :parent parent-widget
@@ -28,8 +28,8 @@
 
   ;; Allocate widget
   (setf (root-widget comp)
-        (create-container-widget (component-width  comp) 
-                                 (component-height comp)
+        (create-container-widget (width  comp) 
+                                 (height comp)
                                  :direction +dir-col+
                                  :bg-color (col-bg-color comp)
                                  :scrollable t

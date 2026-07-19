@@ -32,7 +32,7 @@
               (c2-idx (slot-lookup id-map c2)))
           
           ;; Setup Root as a Row with a gap of 10
-          (update-layout-mask 
+          (update-mask 
            (aref layout-masks r-idx)
            +dir-byte+
            +dir-row+)

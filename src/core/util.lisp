@@ -33,7 +33,7 @@
                  +dir-absolute+  +dir-row+      +dir-col+
                  +justify-start+ +justify-end+  +justify-evenly+ +justify-between+
                  +align-start+   +align-center+ +align-end+      +align-stretch+
-                 +size-fixed-w+  +size-fixed-h+))
+                 +size-fixed-w+  +size-fixed-h+ +size-fixed-both+))
   
   ;; Direction
   (defconstant +dir-absolute+    1)
@@ -57,7 +57,7 @@
   (defconstant +size-fit+        0)
   (defconstant +size-fixed-w+    1)
   (defconstant +size-fixed-h+    2)
-
+  (defconstant +size-fixed-both+   (logior +size-fixed-w+ +size-fixed-h+))
 
   ;; Widget states
   (defconstant +state-hover+   #b0001)
@@ -69,22 +69,20 @@
   ;; === Utils ===
 
   (declaim (inline make-layout-mask))
-  (defun make-layout-mask (dir justify align)
+  (defun make-layout-mask (dir justify align &optional (size +size-fit+))
     "Packs the layout enums into a fresh 16-bit integer."
     (let ((mask 0))
-      (setf mask (dpb dir  +dir-byte+ mask))
+      (setf mask (dpb dir      +dir-byte+     mask))
       (setf mask (dpb justify  +justify-byte+ mask))
-      (setf mask (dpb align  +align-byte+ mask))))
+      (setf mask (dpb align    +align-byte+   mask))
+      (setf mask (dpb size     +size-byte+    mask))))
 
-  (defmacro update-layout-mask (place layout-byte new-value)
-    "Update bit mask byte with new value"
-    `(setf (ldb ,layout-byte ,place) ,new-value))
-  
   (defun unpack-layout-mask (value)
-    "Unpacks the bit mask into (VALUES DIR JUSTIFY ALIGN)"
+    "Unpacks the bit mask into (VALUES DIR JUSTIFY ALIGN SIZE)"
     (values (ldb +dir-byte+     value)
             (ldb +justify-byte+ value)
-            (ldb +align-byte+   value)))
+            (ldb +align-byte+   value)
+            (ldb +size-byte+    value)))
   
   (declaim (inline null-id-p  null-index-p
                    valid-id-p valid-index-p))

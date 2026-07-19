@@ -14,8 +14,8 @@
    (parent       :initform nil           :accessor parent)
    
    ;; Nil mean "Auto/Flex"
-   (width        :initform nil           :accessor component-width  :initarg :width)
-   (height       :initform nil           :accessor component-height :initarg :height)
+   (width        :initform nil           :accessor width  :initarg :width)
+   (height       :initform nil           :accessor height :initarg :height)
    ))
 
 (defclass vy-container (vy-component)
@@ -79,14 +79,16 @@ return nil to continue  propagation"))
           do (build child parent-widget))))
 
 (defmethod mark-dirty ((comp vy-component))
-  (setf (widget-dirty-p (root-widget comp)) t))
+  (with-widget (root-widget comp)
+    (setf %dirty t)))
 
 
 ;; --- Handle ui events ---
 
 (defmethod handle-ui-event ((comp vy-component) (event (eql :mouse-enter)) &rest args &key &allow-other-keys)
-  (setf (widget-state (root-widget comp))
-        (logior (widget-state (root-widget comp)) +state-hover+))
+  (with-widget (root-widget comp)
+    (add-state +state-hover+))
+  
   (mark-dirty comp)
 
   ;; (log:info "Mouse enter! ~A" (component-id comp))
@@ -98,7 +100,9 @@ return nil to continue  propagation"))
 
 (defmethod handle-ui-event ((comp vy-component) (event (eql :mouse-leave)) &rest args &key &allow-other-keys)
   ;; TODO: Clear for real and not remove other states!
-  (setf (widget-state (root-widget comp)) 0)
+  (with-widget (root-widget comp)
+    (remove-state +state-hover+))
+  
   (mark-dirty comp)
   
   ;; (log:info "Mouse leave ~A" (component-id comp))

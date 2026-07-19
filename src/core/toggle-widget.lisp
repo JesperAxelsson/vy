@@ -5,7 +5,9 @@
                              &key (parent +null-id+)
                                   (component-id +null-id+))
   
-  (let* ((w-id  (allocate-widget :parent parent :component-id component-id))
+  (let* ((w-id  (allocate-widget :parent parent 
+                                 :component-id component-id
+                                 :type :toggle))
          (bg-prim   (allocate-primitive :color bg-color   :z-level 1))
          (knob-prim (allocate-primitive :color knob-color :z-level 2))
          )
@@ -14,23 +16,21 @@
     (link-primitive bg-prim knob-prim)
 
     (with-widget w-id
-        ;; Core widget data for layout
-        (setf %x       0.0)
-        (setf %y       0.0)
-        (setf %w       w)
-        (setf %h       h)
-        (setf %req-w   w)
-        (setf %req-h   h)
-        (setf %first-primitive-id bg-prim)
+      ;; Core widget data for layout
+      (setf %w       w
+            %h       h
+            %req-w   w
+            %req-h   h
+            %first-primitive-id bg-prim)
 
-        ;; Add meta data
-        (setf %type          :toggle)
-        (setf %primitive-ref (list :bg bg-prim :knob knob-prim))
-        (setf %metadata      (list :is-on is-on))
+      ;; Add meta data
+      (setf %primitive-ref (list :bg bg-prim :knob knob-prim)
+            %metadata      (list :is-on is-on)
+            %dirty         t)
         
-        ;; Link to component
-        (when component-id
-          (setf %component-id component-id)))
+      ;; Link to component
+      (when component-id
+        (setf %component-id component-id)))
     w-id
     ))
 
