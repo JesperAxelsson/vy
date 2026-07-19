@@ -12,6 +12,9 @@
 
   ;; === Constant ===
 
+  ;; Monospace font ratio
+  (defparameter *monospace-ratio* 0.5)
+
   ;; Null
   
   ;; The maximum 24-bit integer acts as our "Null Pointer"
@@ -97,11 +100,11 @@
 
   (defun valid-id-p (id)
     "Returns the ID itself if valid, or NIL if it is the null sentinel."
-    (when (/= id +null-id+) id))
+    (when (and id (/= id +null-id+)) id))
 
   (defun valid-index-p (index)
     "Returns the index itself if valid, or NIL if it is the null sentinel."
-    (when (/= index +null-index+) index))
+    (when (and index (/= index +null-index+)) index))
 
   (defun create-sym-name (format &rest symbols)
     (let ((names (mapcar #'string symbols)))

@@ -13,11 +13,12 @@
          (btn2    (make-instance 'button 
                                  :color #x884588FF
                                  :children (list (make-instance 'label :text "Mah Button"))))
+         (input   (make-instance 'text-input))
          (panel   (make-instance 'col
                                  :bg-color #x334F33f2 
                                  :width  120.0
                                  :height 100.0
-                                 :children (list switch btn label switch2 btn2 switch3)))
+                                 :children (list input switch btn label switch2 btn2 switch3)))
          (app-root (make-instance 'window-root
                                   :width 800.0
                                   :height 600.0

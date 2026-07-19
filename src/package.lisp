@@ -68,6 +68,7 @@
 (uiop:define-package #:vy.utils
   (:use #:cl #:alexandria #:trivia)
   (:export #:create-sym-name
+           #:*monospace-ratio*
            #:logical-id
            #:physical-id
            #:layout-mask
@@ -122,6 +123,25 @@
            #:with-stopwatch
            ))
 
+
+;; Payloads and meta data
+(uiop:define-package #:vy.payloads
+  (:use #:cl #:alexandria #:trivia)
+  (:export #:text-payload
+           #:make-text-payload
+           #:text-payload-text
+           #:text-payload-font-size
+           #:text-payload-bold
+           #:text-payload-italic
+           #:text-payload-underline
+           #:text-payload-cursor-pos
+
+           #:toggle-payload
+           #:make-toggle-payload
+           #:toggle-payload-is-on
+           )
+  )
+
 ;; Keeps track of logical<->physical ids
 (uiop:define-package #:vy.slot-map
   (:use #:cl #:alexandria #:vy.utils)
@@ -172,10 +192,11 @@
            #:sync-primitive
            #:primitive-mark-dirty
            #:reset-render-context
+           #:with-rc
            ))
 
 (uiop:define-package #:vy.renderer
-  (:use #:cl #:alexandria #:trivia #:vy.slot-map #:vy.render-context #:vy.utils)
+  (:use #:cl #:alexandria #:trivia #:vy.slot-map #:vy.render-context #:vy.utils #:vy.payloads)
   (:export #:renderer
            #:render
            #:resize
@@ -209,6 +230,7 @@
            #:point-in-rect
            #:scroll-widget
            #:reset-widget-context
+           #:reverse-lookup
 
            ;; Registry
            #:register-widget-callback
@@ -269,12 +291,13 @@
 ;; Actual widget implementations
 (uiop:define-package #:vy.widget
   (:use #:cl #:alexandria #:trivia #:vy.slot-map #:vy.soa #:vy.utils #:vy.render-context
-        #:vy.widget-context
+        #:vy.widget-context #:vy.payloads
         )
   (:export #:create-solid-widget
            #:create-toggle-widget
            #:create-container-widget
            #:create-text-widget
+           #:create-text-input-widget
            ))
 
 
@@ -293,7 +316,8 @@
         #:vy.widget
         #:vy.widget-context
         #:vy.slot-map
-        #:vy.utils)
+        #:vy.utils
+        #:vy.payloads)
   (:export #:*component-registry*
            #:component-registry
            #:lookup-component
@@ -312,9 +336,17 @@
            #:button
            #:label
            #:toggle-switch
+           #:text-input
+
+           ;; Text buffer
+           #:text-buffer
+           #:insert-char
+           #:delete-backward
+           #:delete-forward
+           #:move-cursor
+           #:clear-selection
            ))
 
-;; Dump site of the other stuff
 (uiop:define-package #:vy.engine
   (:use #:cl #:alexandria #:trivia
         #:vy.renderer
@@ -328,7 +360,8 @@
 
         )
   (:export #:*engine*
-           #:start-engine)
+           #:start-engine
+           #:engine-focus)
   )
 
 (trivial-package-local-nicknames:add-package-local-nickname :glfw  :org.shirakumo.fraf.glfw :vy.engine)
@@ -351,7 +384,6 @@
         #:vy.engine
         )
   (:export #:start-app
-           #:clear-ui
            #:*root-widget*))
 
 (trivial-package-local-nicknames:add-package-local-nickname :glfw  :org.shirakumo.fraf.glfw :vy.core)

@@ -67,7 +67,7 @@
            (component-ids       logical-id +null-id+)
 
            ;; Meta data
-           (metadata            list       nil)
+           (metadata            t          nil)
            ))
 
 
@@ -315,7 +315,8 @@
 
           (sync-primitive (aref first-primitive-ids idx)
                           x y w h
-                          cx cy cw ch)
+                          cx cy cw ch
+                          meta)
           (setf (aref dirty-p idx) nil))))))
 
 
@@ -413,3 +414,6 @@
 (defun reset-widget-context (&optional (ctx *widget-context*))
   (setf (wc-count ctx) 0)
   (vy.slot-map:reset-slot-map (wc-id-map ctx)))
+
+(defun reverse-lookup (idx &optional (ctx *widget-context*))
+  (slot-reverse-lookup (wc-id-map ctx) idx))

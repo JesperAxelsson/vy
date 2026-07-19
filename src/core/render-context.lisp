@@ -95,19 +95,21 @@
           (ash b  8)
           a))
 
-(defun update-primitive (pid &key x y w h rel-x rel-y color (ctx *render-context*))
-  (with-rc (id-map xs ys ws hs rel-xs rel-ys colors dirty-z-p )
+(defun update-primitive (pid &key x y w h rel-x rel-y color payload (ctx *render-context*))
+   "Safely updates primitive properties, including payload text modifications"
+  (with-rc (id-map xs ys ws hs rel-xs rel-ys colors payloads dirty-z-p )
       ctx
     (let* ((p-idx (slot-lookup id-map pid)))
 
       ;; Fill in the raw geometry data
-      (when x     (setf (aref xs     p-idx) x))
-      (when y     (setf (aref ys     p-idx) y))
-      (when w     (setf (aref ws     p-idx) w))
-      (when h     (setf (aref hs     p-idx) h))
-      (when rel-x (setf (aref rel-xs p-idx) rel-x))
-      (when rel-y (setf (aref rel-ys p-idx) rel-y))
-      (when color (setf (aref colors p-idx) color))
+      (when x       (setf (aref xs       p-idx) x))
+      (when y       (setf (aref ys       p-idx) y))
+      (when w       (setf (aref ws       p-idx) w))
+      (when h       (setf (aref hs       p-idx) h))
+      (when rel-x   (setf (aref rel-xs   p-idx) rel-x))
+      (when rel-y   (setf (aref rel-ys   p-idx) rel-y))
+      (when color   (setf (aref colors   p-idx) color))
+      (when payload (setf (aref payloads p-idx) payload))
 
       (setf dirty-z-p t)
       )))
@@ -148,62 +150,65 @@
 
 
 
-(defun sync-head-primitive (lid new-x new-y new-w new-h cx cy cw ch &optional (ctx *render-context*))
+(defun sync-head-primitive (lid new-x new-y new-w new-h cx cy cw ch payload &optional (ctx *render-context*))
   "Look up next primitive id or null"
   (with-rc (id-map xs ys ws hs rel-xs rel-ys
-                   clip-xs clip-ys clip-ws clip-hs)
+                   clip-xs clip-ys clip-ws clip-hs
+                   payloads)
       ctx
     (let ((idx (slot-lookup id-map lid)))
       ;; Absolute Screen Pos = Widget Pos + Primitive Relative Offset
-      (setf (aref xs idx) (+ new-x (aref rel-xs idx)))
-      (setf (aref ys idx) (+ new-y (aref rel-ys idx)))
-      (setf (aref ws idx) new-w)
-      (setf (aref hs idx) new-h)
-      (setf (aref clip-xs idx) cx)
-      (setf (aref clip-ys idx) cy)
-      (setf (aref clip-ws idx) cw)
-      (setf (aref clip-hs idx) ch)
+      (setf (aref xs       idx) (+ new-x (aref rel-xs idx)))
+      (setf (aref ys       idx) (+ new-y (aref rel-ys idx)))
+      (setf (aref ws       idx) new-w)
+      (setf (aref hs       idx) new-h)
+      (setf (aref clip-xs  idx) cx)
+      (setf (aref clip-ys  idx) cy)
+      (setf (aref clip-ws  idx) cw)
+      (setf (aref clip-hs  idx) ch)
+      (setf (aref payloads idx) payload)
       )))
 
 
-(defun sync-linked-primitive (lid new-x new-y cx cy cw ch &optional (ctx *render-context*))
+(defun sync-linked-primitive (lid new-x new-y cx cy cw ch payload &optional (ctx *render-context*))
   "Look up next primitive id or null"
   (with-rc (id-map xs ys rel-xs rel-ys
-                   clip-xs clip-ys clip-ws clip-hs)
+                   clip-xs clip-ys clip-ws clip-hs
+                   payloads)
       ctx
     (let ((idx (slot-lookup id-map lid)))
       ;; Absolute Screen Pos = Widget Pos + Primitive Relative Offset
-      (setf (aref xs idx) (+ new-x (aref rel-xs idx)))
-      (setf (aref ys idx) (+ new-y (aref rel-ys idx)))
-      (setf (aref clip-xs idx) cx)
-      (setf (aref clip-ys idx) cy)
-      (setf (aref clip-ws idx) cw)
-      (setf (aref clip-hs idx) ch)
+      (setf (aref xs       idx) (+ new-x (aref rel-xs idx)))
+      (setf (aref ys       idx) (+ new-y (aref rel-ys idx)))
+      (setf (aref clip-xs  idx) cx)
+      (setf (aref clip-ys  idx) cy)
+      (setf (aref clip-ws  idx) cw)
+      (setf (aref clip-hs  idx) ch)
+      (setf (aref payloads idx) payload)
       ))
   )
 
-(defun sync-primitive (lid new-x new-y new-w new-h cx cy cw ch &optional (ctx *render-context*))
+
+(defun sync-primitive (lid new-x new-y new-w new-h cx cy cw ch payload &optional (ctx *render-context*))
   (when (valid-id-p lid)
-    (sync-head-primitive lid new-x new-y new-w new-h cx cy cw ch ctx)
+    (sync-head-primitive lid new-x new-y new-w new-h cx cy cw ch payload ctx)
 
     (loop for prim-id = (next-primitive lid)
           then (next-primitive prim-id)
           while (valid-id-p prim-id)
-          do (sync-linked-primitive prim-id new-x new-y cx cy cw ch ctx))))
-
+          do (sync-linked-primitive prim-id new-x new-y cx cy cw ch payload ctx))))
 
 
 (defun next-primitive (lid  &optional (ctx *render-context*))
   "Look up next primitive id or null"
-  (aref (rc-next-primitive-ids ctx) (primitive-idx lid))
-  )
+  (aref (rc-next-primitive-ids ctx) (primitive-idx lid)))
 
 
 (defun primitive-mark-dirty (&optional (ctx *render-context*))
-  (setf (rc-dirty-z-p ctx) t)
-  )
+  (setf (rc-dirty-z-p ctx) t))
+
 
 (defun reset-render-context (&optional (ctx *render-context*))
-  (setf (rc-count ctx)     0
+  (setf (rc-count     ctx) 0
         (rc-dirty-z-p ctx) nil)
   (vy.slot-map:reset-slot-map (rc-id-map ctx)))

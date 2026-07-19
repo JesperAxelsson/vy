@@ -126,9 +126,21 @@
         (handle-ui-event comp :mouse-up)))
 
     (when (and (not state) md)
+      ;; Remove focused flag from old widget
+      (let ((old-focus (engine-focus engine)))
+        (when (valid-id-p old-focus)
+          (with-widget old-focus
+            (log:info "Clear focus ~A" old-focus)
+            (remove-state +state-focused+))))
 
       ;; Steal focus!
       (setf (engine-focus engine) new-hover)
+
+      ;; Add focused flag to widget
+      (when (valid-id-p new-hover)
+        (with-widget new-hover
+          (log:info "Get focus ~A" new-hover)
+          (add-state +state-focused+)))
 
       (when-let ((comp (lookup-component-by-widget new-hover)))
         (handle-ui-event comp :mouse-down)))
@@ -286,18 +298,6 @@
 
 
 
-(defun clear-ui (engine)
-  "Wipes all widgets from the screen except the root canvas"
-  (with-wc (id-map dirty-p first-child-ids) *widget-context*
-    (when-let ((r-idx (slot-lookup id-map (engine-root engine))))
-      (setf (aref dirty-p r-idx) t)
-      (format t "Dood")
-
-      (loop for child-id = (aref first-child-ids r-idx)
-            while (/= child-id +null-id+)
-            do (widget-remove child-id))
-      )))
-
 (defun rebuild-topology (engine root-component)
   (log:info "Executing Topology Wipe & Rebuild")
 
@@ -309,9 +309,3 @@
   (setf (engine-root engine) (root-widget root-component))
 
   (setf (ui-needs-redraw (engine-window engine)) t))
-
-
-;; (defun print-state ()
-;; (format t "Widgets: ~A | Primitives: ~A~%"
-;; (vy.widget::wc-count *widget-context*)
-;; (vy.render-context::rc-count *render-context*)))

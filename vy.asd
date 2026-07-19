@@ -29,16 +29,18 @@
                 :components ((:file "package")
                              
                              (:file "core/util")
+                             (:file "core/payloads")
                              (:file "core/slot-map")
                              (:file "core/soa")
 
                              (:file "core/render-context")
                              (:file "core/widget-registry")
-                             (:file "core/widget-context"   :depends-on ("core/render-context"))
-                             (:file "core/toggle-widget"    :depends-on ("core/widget-context"))
-                             (:file "core/button-widget"    :depends-on ("core/widget-context"))
-                             (:file "core/container-widget" :depends-on ("core/widget-context"))
-                             (:file "core/text-widget"      :depends-on ("core/widget-context"))
+                             (:file "core/widget-context"    :depends-on ("core/render-context"))
+                             (:file "core/toggle-widget"     :depends-on ("core/widget-context"))
+                             (:file "core/button-widget"     :depends-on ("core/widget-context"))
+                             (:file "core/container-widget"  :depends-on ("core/widget-context"))
+                             (:file "core/text-widget"       :depends-on ("core/widget-context"))
+                             (:file "core/text-input-widget" :depends-on ("core/widget-context"))
 
 
                              (:file "core/renderer")
@@ -56,10 +58,12 @@
 
                              ;; Temp, should not be here!
                              (:file "core/window-root")
+                             (:file "core/text-buffer")
                              (:file "core/container")
                              (:file "core/button")
                              (:file "core/switch")
                              (:file "components/label")
+                             (:file "components/text-input")
 
                              (:file "core/main")
 

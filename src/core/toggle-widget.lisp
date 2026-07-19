@@ -1,9 +1,10 @@
 (in-package #:vy.widget)
 
 
-(defun create-toggle-widget (w h bg-color knob-color is-on 
+(defun create-toggle-widget (w h bg-color knob-color payload
                              &key (parent +null-id+)
                                   (component-id +null-id+))
+  (declare (type toggle-payload payload))
   
   (let* ((w-id  (allocate-widget :parent parent 
                                  :component-id component-id
@@ -25,7 +26,7 @@
 
       ;; Add meta data
       (setf %primitive-ref (list :bg bg-prim :knob knob-prim)
-            %metadata      (list :is-on is-on)
+            %metadata      payload
             %dirty         t)
         
       ;; Link to component
@@ -37,9 +38,10 @@
 (register-widget-callback 
  :toggle :sync
  (lambda (idx x y w h refs meta)
-   (declare (ignore idx x y))
+   (declare (ignore idx x y)
+            (type toggle-payload meta))
    (let* ((knob-lid (getf refs :knob))
-          (is-on    (getf meta :is-on)))
+          (is-on    (toggle-payload-is-on meta)))
      
      (let* ((pad 3.0)
             (knob-size (- h (* pad 2.0)))
@@ -49,7 +51,8 @@
                          :rel-x knob-rel-x 
                          :rel-y pad
                          :w knob-size
-                         :h knob-size)))))
+                         :h knob-size
+                         :payload meta)))))
 
 
 

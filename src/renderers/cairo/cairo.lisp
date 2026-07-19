@@ -92,7 +92,7 @@
                        (renderer-scale-y renderer))
 
           ;; (cairo:scale 1.0
-                       ;; 1.0)
+          ;; 1.0)
           ;; (log:info "Scale ~A ~A" (renderer-scale-x renderer) (renderer-scale-y renderer))
           ;; (log:info "=== Start draw ===")
 
@@ -195,11 +195,12 @@
       (cairo:fill-path)))
   )
 
-(defmethod draw-text ((renderer cairo-renderer) x y w h text-payload color)
-  (let* ((text      (getf text-payload :text      ""))
-         (font-size (getf text-payload :font-size 16.0))
-         (bold      (getf text-payload :bold      nil))
-         (italic    (getf text-payload :italic    nil))
+(defmethod draw-text ((renderer cairo-renderer) x y w h payload color)
+  (declare (type text-payload payload))
+  (let* ((text      (text-payload-text      payload))
+         (font-size (text-payload-font-size payload))
+         (bold      (text-payload-bold      payload))
+         (italic    (text-payload-italic    payload))
          ;; (underline (getf payload :underline nil))
 
          (slant  (if italic :italic :normal))
@@ -212,18 +213,10 @@
          )
     (with-cairo-state 
       (cairo:set-source-rgba r g b a)
-      ;; (cairo:select-font-face "monospace" :normal :normal)
-      ;; (cairo:select-font-face "Berkeley Mono" :normal :normal)
-      ;; (cairo:select-font-face "TX-02" :normal :normal)
       (cairo:select-font-face "Inconsolata" slant weight)
       (cairo:set-font-size font-size)
 
-      ;; Cairo draws from the text *baseline* (the line letters sit on).
-      ;; If we draw at exactly `y`, the text renders above our bounding box.
-      ;; Shifting down by 80% of the font size pushes it perfectly inside the box.
-      ;; (cairo:move-to x (+ y (* font-size 0.8)))
-
-      (let* ((char-w (* font-size 0.65))
+      (let* ((char-w (* font-size *monospace-ratio*))
              (line-h font-size)
              (chars-per-line (max 1 (floor w char-w)))
              (len (length text)))
