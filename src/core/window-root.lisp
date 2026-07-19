@@ -6,11 +6,10 @@
   ;; (declare (ignore parent-widget))
   (assert (null-id-p parent-widget) ()
           "Window root widget should be +null-id+")
-  
+
   (setf (root-widget comp)
         (create-container-widget (width comp)
                                  (height comp)
                                  :parent +null-id+
                                  :component-id (component-id comp)))
   (root-widget comp))
-

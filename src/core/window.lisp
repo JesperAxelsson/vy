@@ -7,6 +7,7 @@
    (mouse-down-p    :initform nil   :accessor mouse-down-p)
    (mouse-scroll-x  :initform 0.0f0 :accessor mouse-scroll-x)
    (mouse-scroll-y  :initform 0.0f0 :accessor mouse-scroll-y)
+   (key-events      :initform nil   :accessor key-events)
    ))
 
 ;; === GLFW Events ===
@@ -28,7 +29,7 @@
 (defmethod glfw:mouse-button-changed ((window vy-window) button action modifiers)
   (when (eq button :left)
     (setf (mouse-down-p window) (eq action :press)))
-  
+
   (setf (ui-needs-redraw window) t))
 
 (defmethod glfw:mouse-scrolled ((window vy-window) x-offset y-offset)
@@ -37,10 +38,11 @@
   (setf (ui-needs-redraw window) t))
 
 (defmethod glfw:key-changed ((window vy-window) key scancode action modifiers)
+  (when (or (eq action :press)
+            (eq action :repeat))
+    (push (list key modifiers) (key-events window)))
   (setf (ui-needs-redraw window) t))
 
 (defmethod glfw:window-resized ((window vy-window) width height)
   ;; (log:info "Window resize: ~Ax~A" width height)
-  (setf (ui-needs-redraw window) t)
-  )
-
+  (setf (ui-needs-redraw window) t))
