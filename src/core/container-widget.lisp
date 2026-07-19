@@ -30,6 +30,7 @@
       ;; Layout parameters
       (setf %gap       gap)
       (setf %flex-grow flex-grow)
+      (set-padding 10.0)
 
       ;; Determine the layout mask
       (setf %layout-mask (make-layout-mask direction justify align))

@@ -29,9 +29,9 @@
 ;; - Dirty tracking in both widget and primitive
 ;;
 ;; TODO Phase 2:
-;; - Text rendering & Shaping
-;; - Clipping and scissoring
-;; - Scrolling
+;; - Text rendering & Shaping - Done
+;; - Clipping and scissoring - Done
+;; - Scrolling - Done
 ;; - Focus & keyboard handling
 ;; - Z-ordering & overlays, we already have basic support for z-ordering
 ;; - Improved layout with padding and margins
@@ -231,8 +231,13 @@
            #:%clip-h
 
            #:%gap
-;; Stopwatch           #:%layout-mask
+           #:%layout-mask
            #:%flex-grow
+           #:%pad-t
+           #:%pad-b
+           #:%pad-r
+           #:%pad-l
+
            #:%primitive-ref
            #:%first-primitive-id
            #:%dirty
@@ -257,6 +262,8 @@
            #:add-size-flag
            #:remove-size-flag
            #:has-size-flag-p
+
+           #:set-padding
            ))
 
 ;; Actual widget implementations

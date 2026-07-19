@@ -81,6 +81,7 @@
                     req-xs req-ys req-ws req-hs
                     clip-xs clip-ys clip-ws clip-hs
                     gaps layout-masks flex-grows
+                    pad-ts pad-bs pad-rs pad-ls
                     primitive-refs first-primitive-ids
                     dirty-p metadata states
                     component-ids
@@ -117,8 +118,11 @@
                            (%first-child-id      (aref first-child-ids     %idx))
                            (%last-child-id       (aref last-child-ids      %idx))
                            (%next-sibling-id     (aref next-sibling-ids    %idx))
-                           (%prev-sibling-id     (aref prev-sibling-ids    %idx)))
-
+                           (%prev-sibling-id     (aref prev-sibling-ids    %idx))
+                           (%pad-t               (aref pad-ts              %idx))
+                           (%pad-b               (aref pad-bs              %idx))
+                           (%pad-r               (aref pad-rs              %idx))
+                           (%pad-l               (aref pad-ls              %idx)))
 
            (macrolet (;; State handling
                       (add-state    (flag) `(setf %state (logior   %state ,flag)))
@@ -131,10 +135,33 @@
                       (set-justify   (justify) `(setf %layout-mask (dpb ,justify +justify-byte+ %layout-mask)))
                       (set-align     (align)   `(setf %layout-mask (dpb ,align   +align-byte+   %layout-mask)))
 
-                      ;; Size handlinG
+                      ;; Size handling
                       (add-size-flag    (flag) `(setf %layout-mask (dpb (logior   (ldb +size-byte+ %layout-mask) ,flag) +size-byte+ %layout-mask)))
                       (remove-size-flag (flag) `(setf %layout-mask (dpb (logandc2 (ldb +size-byte+ %layout-mask) ,flag) +size-byte+ %layout-mask)))
                       (has-size-flag-p  (flag) `(not (zerop (logand (ldb +size-byte+ %mask) ,flag))))
+
+                      ;; Padding
+                      (set-padding (&rest args) 
+                        "Takes 1, 2 or 4 args."
+                        (case (length args) 
+                          (1 (let ((val (first args))) 
+                               `(setf %pad-t ,val
+                                      %pad-b ,val
+                                      %pad-r ,val
+                                      %pad-l ,val)))
+                          (2 (let ((v (first  args))
+                                   (h (second args)))
+                               `(setf %pad-t ,v
+                                      %pad-b ,v
+                                      %pad-r ,h
+                                      %pad-l ,h)))
+                          (4 `(setf %pad-t ,(first  args)
+                                    %pad-b ,(second args)
+                                    %pad-r ,(third  args)
+                                    %pad-l ,(fourth args)))
+                          (otherwise 
+                           (error "set-padding requires exactly 1, 2 or 4 arguments"))
+                          ))
                       )
 
              ,@body)))

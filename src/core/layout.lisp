@@ -33,8 +33,15 @@
                    
         ;; --- NORMAL CONTAINER MATH ---
         ;; Calculate what constraints to pass down to children
-        (let ((child-avail-w (if is-fixed-w (max 0.0 (- (aref req-ws p-idx) pad-l pad-r)) available-w))
-              (child-avail-h (if is-fixed-h (max 0.0 (- (aref req-hs p-idx) pad-t pad-b)) available-h)))
+        (let ((child-avail-w (if is-fixed-w 
+                                 (max 0.0 (- (aref req-ws p-idx) pad-l pad-r)) 
+                                 (when available-w (max 0.0 (- available-w pad-l pad-r)))
+                                 ))
+              (child-avail-h (if is-fixed-h 
+                                 (max 0.0 (- (aref req-hs p-idx) pad-t pad-b))
+                                 (when available-h (max 0.0 (- available-h pad-t pad-b)))
+                                 ))
+              )
           
           (multiple-value-bind (dir)
               (unpack-layout-mask (aref layout-masks p-idx))
