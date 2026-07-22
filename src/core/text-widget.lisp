@@ -2,17 +2,17 @@
 
 
 
-(defun create-text-widget (payload
-                           &key (parent       +null-id+)
+(defun create-text-widget (&key (parent       +null-id+)
                                 (component-id +null-id+)
                                 (color        #xFFFFFFFF))
-  (declare (type text-payload payload))
+  "Widget that renders static text."
 
   (assert (not (null parent)) () "parent should not be null")
 
   (let* ((w-id (allocate-widget :parent parent
                                 :component-id component-id
-                                :type :text)))
+                                :type :text))
+         (payload (make-text-payload)))
 
     (with-widget w-id
       (setf %metadata payload)
@@ -28,6 +28,12 @@
     w-id
     ))
 
+(defun sync-text-widget (w-id text font-size)
+  "Update the text widget's payload and marks it dirty"
+  (with-widget w-id
+    (setf (text-payload-text      %metadata) (princ-to-string text)
+          (text-payload-font-size %metadata) (float font-size)
+          %dirty t)))
 
 (register-widget-callback
  :text :measure

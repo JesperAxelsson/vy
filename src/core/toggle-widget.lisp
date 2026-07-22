@@ -1,16 +1,15 @@
 (in-package #:vy.widget)
 
 
-(defun create-toggle-widget (w h bg-color knob-color payload
+(defun create-toggle-widget (w h bg-color knob-color
                              &key (parent +null-id+)
                                   (component-id +null-id+))
-  (declare (type toggle-payload payload))
-  
   (let* ((w-id  (allocate-widget :parent parent 
                                  :component-id component-id
                                  :type :toggle))
          (bg-prim   (allocate-primitive :color bg-color   :z-level 1))
          (knob-prim (allocate-primitive :color knob-color :z-level 2))
+         (payload   (make-toggle-payload))
          )
 
     ;; Link the primitives together
@@ -23,7 +22,7 @@
             %req-w   w
             %req-h   h
             %first-primitive-id bg-prim)
-
+      
       ;; Add meta data
       (setf %primitive-ref (list :bg bg-prim :knob knob-prim)
             %metadata      payload
@@ -34,6 +33,17 @@
         (setf %component-id component-id)))
     w-id
     ))
+
+
+(defun sync-toggle-widget (w-id is-on on-color off-color)
+  "Updates the toggle widget's payload and primitive colors, then marks it dirty."
+  (with-widget w-id
+    (let ((bg-lid (getf %primitive-ref :bg))
+          (current-color (if is-on on-color off-color)))
+      (setf (toggle-payload-is-on %metadata) is-on)
+      (update-primitive bg-lid :color current-color)
+      (setf %dirty t))))
+
 
 (register-widget-callback 
  :toggle :sync

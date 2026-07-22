@@ -1,7 +1,6 @@
 (in-package #:vy.widget)
 
-(defun create-text-input-widget (payload
-                                 &key (parent       +null-id+)
+(defun create-text-input-widget (&key (parent       +null-id+)
                                       (component-id +null-id+)
                                       (w            200.0)
                                       (h            32.0)
@@ -10,11 +9,11 @@
                                       (cursor-color #xFF0000FF)
                                       )
   "Allocated a text input widget"
-  (declare (type text-payload payload))
-
+  
   (let* ((w-id (allocate-widget :parent       parent
                                 :component-id component-id
                                 :type :text-input))
+         (payload     (make-text-payload))
          (bg-prim     (allocate-primitive :color bg-color     :z-level 1 :type :rect))
          (text-prim   (allocate-primitive :color text-color   :z-level 2 :type :text
                                           :payload payload))
@@ -36,6 +35,13 @@
       (add-size-flag +size-fixed-both+))
     w-id))
 
+(defun sync-text-input-widget (w-id text font-size cursor-pos)
+  "Update the text widget's payload and marks it dirty"
+  (with-widget w-id
+    (setf (text-payload-text       %metadata) (princ-to-string text)
+          (text-payload-font-size  %metadata) (float font-size)
+          (text-payload-cursor-pos %metadata) cursor-pos
+          %dirty t)))
 
 (register-widget-callback
  :text-input :sync

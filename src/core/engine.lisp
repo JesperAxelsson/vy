@@ -7,7 +7,8 @@
   ((window         :initform nil       :accessor engine-window   :initarg :window)
    (renderer       :initform nil       :accessor engine-renderer :initarg :renderer)
    (running-p      :initform t         :accessor engine-running-p)
-   (root-widget    :initform +null-id+ :accessor engine-root)
+   (root-component :initform nil       :accessor engine-root-component)
+   
    (hover-widget   :initform +null-id+ :accessor engine-hover)
    (focused-widget :initform nil       :accessor engine-focus)
    (state-widget   :initform nil       :accessor engine-state)
@@ -58,9 +59,7 @@
            (with-stopwatch "Draw"
              (vy.render-context:sort-draw-list)
              (gl:clear :color-buffer)
-             (render renderer)
-             ;; (log:info "GPU: ~A" (gl:get-string :renderer))
-             )
+             (render renderer))
          (error (e)
            (log:error "Render got error: ~A" e)))
 
@@ -78,12 +77,13 @@
         ))))
 
 (defun process-mouse-hover (engine mouse-x mouse-y)
-  (let ((new-id (hit-test-tree (engine-root engine) mouse-x mouse-y))
-        (old-id (engine-hover engine)))
+  (let* ((root-comp (engine-root-component engine))
+         (new-id (if root-comp 
+                     (hit-test-tree (root-widget root-comp) mouse-x mouse-y)
+                     +null-id+))
+         (old-id (engine-hover engine)))
 
     (unless (eql new-id old-id)
-      ;; (log:info "NEwid: ~A ~A" (format-id new-id) (format-id old-id))
-
       ;; First old mouse leave event
       (when-let ((comp (lookup-component-by-widget old-id)))
         (handle-ui-event comp :mouse-leave))
@@ -92,8 +92,8 @@
       (when-let ((comp (lookup-component-by-widget new-id)))
         (handle-ui-event comp :mouse-enter)))
 
-    (setf (engine-hover engine) new-id)
-    ))
+    (setf (engine-hover engine) new-id)))
+
 
 (defun engine-tick (engine)
   "Executes one complete frame of the pipeline"
@@ -102,10 +102,14 @@
   (when-let ((fn-sym (engine-init-fn-sym engine)))
     (let ((current-ptr (fdefinition fn-sym)))
       (when (not (eq current-ptr (engine-init-fn-ptr engine)))
-        (log:info "Hot-reload detected on ~A!" fn-sym)
+        (log:info "Loading new ui layout ~A!" fn-sym)
+
+        ;; Update engine pointer
         (setf (engine-init-fn-ptr engine) current-ptr)
-        (let ((new-app (funcall current-ptr)))
-          (rebuild-topology engine new-app)))))
+        (handler-case 
+            (load-app engine current-ptr)
+          (error (e)
+            (log:error "UI Build Failed! Falling back to previous state. Error: ~A" e))))))
 
   (let* ((win   (engine-window   engine))
          (ren   (engine-renderer engine))
@@ -118,72 +122,82 @@
          (scroll-y (mouse-scroll-y win))
          )
 
-    ;; UI stuff
+    (when-let* ((root-component (engine-root-component engine))
+                (root-widget    (root-widget           root-component)))
+    
+      ;; UI stuff
 
-    ;; Mouse events
-    (when (and state (not md))
-      (when-let ((comp (lookup-component-by-widget new-hover)))
-        (handle-ui-event comp :mouse-up)))
+      ;; Mouse events
+      (when (and state (not md))
+        (when-let ((comp (lookup-component-by-widget new-hover)))
+          (handle-ui-event comp :mouse-up)))
 
-    (when (and (not state) md)
-      ;; Remove focused flag from old widget
-      (let ((old-focus (engine-focus engine)))
-        (when (valid-id-p old-focus)
-          (with-widget old-focus
-            (log:info "Clear focus ~A" old-focus)
-            (remove-state +state-focused+))))
+      (when (and (not state) md)
+        ;; Remove focused flag from old widget
+        (let ((old-focus (engine-focus engine)))
+          (when (valid-id-p old-focus)
+            (with-widget old-focus
+              (log:info "Clear focus ~A" old-focus)
+              (remove-state +state-focused+))))
 
-      ;; Steal focus!
-      (setf (engine-focus engine) new-hover)
+        ;; Steal focus!
+        (setf (engine-focus engine) new-hover)
 
-      ;; Add focused flag to widget
-      (when (valid-id-p new-hover)
-        (with-widget new-hover
-          (log:info "Get focus ~A" new-hover)
-          (add-state +state-focused+)))
+        ;; Add focused flag to widget
+        (when (valid-id-p new-hover)
+          (with-widget new-hover
+            (log:info "Get focus ~A" new-hover)
+            (add-state +state-focused+)))
 
-      (when-let ((comp (lookup-component-by-widget new-hover)))
-        (handle-ui-event comp :mouse-down)))
+        (when-let ((comp (lookup-component-by-widget new-hover)))
+          (handle-ui-event comp :mouse-down)))
 
-    ;; (log:info "Scroll before: ~A x ~A" scroll-y (not (zerop scroll-y)))
+      ;; (log:info "Scroll before: ~A x ~A" scroll-y (not (zerop scroll-y)))
 
-    ;; Scroll handling
-    (when (or (not (zerop scroll-x)) (not (zerop scroll-y)))
-      (when-let ((comp (lookup-component-by-widget new-hover)))
-        (handle-ui-event comp :scroll :dx scroll-x :dy scroll-y)))
+      ;; Scroll handling
+      (when (or (not (zerop scroll-x)) (not (zerop scroll-y)))
+        (when-let ((comp (lookup-component-by-widget new-hover)))
+          (handle-ui-event comp :scroll :dx scroll-x :dy scroll-y)))
 
-    ;; Route Keyboard Events
-    (when-let ((keys (reverse (key-events win)))
-               (comp (lookup-component-by-widget (engine-focus engine))))
-      (dolist (key-evt keys)
-        (destructuring-bind (key mods) key-evt
-          (handle-ui-event comp :key-down :key key :modifiers mods))))
+      ;; Route Keyboard Events
+      (when-let ((keys (reverse (key-events win)))
+                 (comp (lookup-component-by-widget (engine-focus engine))))
+        (dolist (key-evt keys)
+          (destructuring-bind (key mods) key-evt
+            (handle-ui-event comp :key-down :key key :modifiers mods))))
 
-    ;; Reset state
-    (setf (key-events win) nil)
-    (setf (engine-state engine) md)
-    (setf (mouse-scroll-x win) 0.0
-          (mouse-scroll-y win) 0.0)
+      ;; Reset state
+      (setf (key-events win) nil)
+      (setf (engine-state engine) md)
+      (setf (mouse-scroll-x win) 0.0
+            (mouse-scroll-y win) 0.0)
 
-    ;; Layout and drawing
+      ;; Layout and drawing
 
-    (when (ui-needs-redraw win)
-      (let ((render-start (get-internal-real-time)))
+      (when (ui-needs-redraw win)
+        (setf (ui-needs-redraw win) nil)
+        
+        (when-let* ((render-start (get-internal-real-time)))
+          (handler-case  
+              (progn
+                ;; Component commit
+                (sync-all-widgets root-component)
 
-        ;; Layout Pass
-        (update-ui-layout (engine-root engine)
-                          (renderer-logical-width  ren)
-                          (renderer-logical-height ren))
+                ;; Layout Pass
+                (update-ui-layout root-widget
+                                  (renderer-logical-width  ren)
+                                  (renderer-logical-height ren))
 
-        (sync-widgets-to-renderer)
+                ;; Sync to renderer
+                (sync-widgets-to-renderer)
+                (render-engine-frame win ren)
 
-        (render-engine-frame win ren)
-
-        (let* ((render-end (get-internal-real-time))
-               (render-ms (* 1000.0 (/ (float (- render-end render-start))))))
-          (log:trace "PURE RENDER TIME: ~,2F ms" render-ms))
-        ))
-    ))
+                (let* ((render-end (get-internal-real-time))
+                       (render-ms (* 1000.0 (/ (float (- render-end render-start))))))
+                  (log:trace "PURE RENDER TIME: ~,2F ms" render-ms)))
+            (error (e)
+              (log:error "Sync error: ~A" e)))
+          )))))
 
 
 (defun run-window-loop (engine)
@@ -265,12 +279,6 @@
                          (setf *engine* (make-instance 'vy-engine :window window :renderer renderer))
                          (setf (engine-init-fn-sym *engine*) on-init)
 
-                         (when on-init
-                           (setf (engine-init-fn-ptr *engine*) (fdefinition on-init))
-                           (let ((app (funcall (engine-init-fn-ptr *engine*))))
-                             (build app +null-id+)
-                             (setf (engine-root *engine*) (root-widget app))))
-
                          ;; Run the main loop
                          (run-window-loop *engine*)
                          ))
@@ -297,15 +305,19 @@
         )))
 
 
+(defun load-app (engine app-builder-fn)
+  "Loads view from function"
 
-(defun rebuild-topology (engine root-component)
-  (log:info "Executing Topology Wipe & Rebuild")
-
+  ;; Wipe the DOD memory
   (vy.render-context:reset-render-context *render-context*)
   (vy.widget-context:reset-widget-context *widget-context*)
 
-  (build root-component +null-id+)
+  ;; Wipe the Engine interaction state
+  (setf (engine-hover engine) +null-id+
+        (engine-focus engine) +null-id+)
 
-  (setf (engine-root engine) (root-widget root-component))
+  (let ((app (funcall app-builder-fn)))
+    (build app +null-id+)
 
-  (setf (ui-needs-redraw (engine-window engine)) t))
+    (setf (engine-root-component engine) app)
+    (setf (ui-needs-redraw (engine-window engine)) t)))
