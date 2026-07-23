@@ -35,12 +35,14 @@
 
                              (:file "core/render-context")
                              (:file "core/widget-registry")
-                             (:file "core/widget-context"    :depends-on ("core/render-context"))
-                             (:file "core/toggle-widget"     :depends-on ("core/widget-context"))
-                             (:file "core/button-widget"     :depends-on ("core/widget-context"))
-                             (:file "core/container-widget"  :depends-on ("core/widget-context"))
-                             (:file "core/text-widget"       :depends-on ("core/widget-context"))
-                             (:file "core/text-input-widget" :depends-on ("core/widget-context"))
+                             (:file "core/widget-context"       :depends-on ("core/render-context"))
+                             
+                             ;; Widgets
+                             (:file "widgets/toggle-widget"     :depends-on ("core/widget-context"))
+                             (:file "widgets/button-widget"     :depends-on ("core/widget-context"))
+                             (:file "widgets/container-widget"  :depends-on ("core/widget-context"))
+                             (:file "widgets/text-widget"       :depends-on ("core/widget-context"))
+                             (:file "widgets/text-input-widget" :depends-on ("core/widget-context"))
 
 
                              (:file "core/renderer")
@@ -56,16 +58,16 @@
                              (:file "core/component-registry")
                              (:file "core/component")
 
-                             ;; Temp, should not be here!
-                             (:file "core/window-root")
+                             ;; Components
                              (:file "core/text-buffer")
-                             (:file "core/container")
-                             (:file "core/button")
-                             (:file "core/switch")
+                             (:file "components/window-root")
+                             (:file "components/container")
+                             (:file "components/button")
+                             (:file "components/switch")
                              (:file "components/label")
                              (:file "components/text-input")
 
-                             (:file "core/main")
+                             (:file "examples/main")
 
                              (:file "renderers/cairo/cairo")
                               )))
