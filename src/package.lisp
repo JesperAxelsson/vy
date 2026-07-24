@@ -59,18 +59,18 @@
 ;; Our overarching goal is to merge the blistering, zero-allocation speed of
 ;; a C-style native GUI (like FLTK) with the declarative developer experience
 ;; of modern frameworks (like Vue and Flutter). We achieve this through a strictly
-;; decoupled 3-tier architecture. 
+;; decoupled 3-tier architecture.
 ;;
-;; 1. Components (CLOS): "Fat", stateful, persistent objects that manage UI 
-;;    lifecycles, handle complex user intent (like text buffers), and survive 
+;; 1. Components (CLOS): "Fat", stateful, persistent objects that manage UI
+;;    lifecycles, handle complex user intent (like text buffers), and survive
 ;;    live-code hot-reloads. They own the *Logical* state.
-;; 2. Widgets (SoA): The Data-Oriented Sandbox. They handle Flexbox math and 
-;;    spatial geometry. Widgets create and own their own data payloads in isolated 
+;; 2. Widgets (SoA): The Data-Oriented Sandbox. They handle Flexbox math and
+;;    spatial geometry. Widgets create and own their own data payloads in isolated
 ;;    memory. They own the *Spatial* state.
 ;; 3. Primitives (SoA): The flat memory arena for GPU rendering instructions.
 ;;
-;; The absolute rule of this engine is the Strict Firewall: CLOS components must 
-;; never touch DOD memory (like %metadata) directly. They only push data across 
+;; The absolute rule of this engine is the Strict Firewall: CLOS components must
+;; never touch DOD memory (like %metadata) directly. They only push data across
 ;; the boundary using explicit Widget APIs (e.g., `sync-text-widget`).
 ;;
 ;; ==============================================================================
@@ -80,7 +80,7 @@
 ;; - Flexbox layout & clipping/scissoring
 ;; - Event Bubbling: Components bubble events up the logical tree.
 ;; - The Commit Phase: Robust explicit state synchronization via template pattern.
-;; - Bulletproof Hot-Reloading: Topology rebuilds happen inside the tick loop 
+;; - Bulletproof Hot-Reloading: Topology rebuilds happen inside the tick loop
 ;;   and are shielded by error handlers, preventing crashes on malformed code.
 ;;
 ;; TODO Phase 2 (Current Focus):
@@ -97,13 +97,13 @@
 ;; ==============================================================================
 ;; The Engine Loop (The Commit Phase Architecture)
 ;; ==============================================================================
-;; 1. Hot-Reload Check: If the layout pointer changed, wipe DOD/CLOS arrays 
+;; 1. Hot-Reload Check: If the layout pointer changed, wipe DOD/CLOS arrays
 ;;    (except the registry) and safely rebuild the topology.
 ;; 2. Input Phase: Process mouse/keyboard, delegating to the CLOS tree.
 ;;    Event handlers mutate Lisp state and flag components dirty (`mark-dirty`).
-;; 3. Commit Phase (`sync-all-widgets`): Traverse the CLOS tree. Dirty components 
+;; 3. Commit Phase (`sync-all-widgets`): Traverse the CLOS tree. Dirty components
 ;;    call public Widget APIs to overwrite DOD payloads. Zero garbage allocation.
-;; 4. Layout Phase (Conditional): If DOD flags are dirty, run `measure-tree` and 
+;; 4. Layout Phase (Conditional): If DOD flags are dirty, run `measure-tree` and
 ;;    `arrange-tree`.
 ;; 5. Render Phase: Blast primitives and clip-rects to the GPU.
 ;; ==============================================================================
@@ -383,6 +383,9 @@
            #:handle-ui-event
            #:mark-dirty
            #:root-widget
+
+           ;; Compnent macro
+           #:defcomponent
 
            ;; Lifetime events
            #:mount

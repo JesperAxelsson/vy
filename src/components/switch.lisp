@@ -1,6 +1,6 @@
 (in-package #:vy.component)
 
-(defclass toggle-switch (vy-component)
+(defcomponent toggle-switch (vy-component)
   ((state      :initform nil        :accessor state)
    (on-color   :initform #x00FF00FF :accessor on-color)
    (off-color  :initform #x555555FF :accessor off-color)

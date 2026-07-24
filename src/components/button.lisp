@@ -1,6 +1,6 @@
 (in-package #:vy.component)
 
-(defclass button (vy-container)
+(defcomponent button (vy-container)
   ((state                                 :initform :none      :accessor state)
    (color         :initarg :color         :initform #x00FF00FF :accessor color)
    (hover-color   :initarg :hover-color   :initform #xFF0000FF :accessor hover-color)

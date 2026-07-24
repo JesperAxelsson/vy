@@ -1,6 +1,6 @@
 (in-package #:vy.component)
 
-(defclass window-root (vy-container) ())
+(defcomponent window-root (vy-container) ())
 
 (defmethod build ((comp window-root) parent-widget)
   ;; (declare (ignore parent-widget))

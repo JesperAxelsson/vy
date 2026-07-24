@@ -1,5 +1,31 @@
 (in-package #:vy.component)
 
+;; === Component Macro ===
+(defmacro defcomponent (name superclasses slots &rest options)
+  "Defines a CLOS class and a matching DSL marco for UI construction."
+  (let* ((local-keys (loop for  slot in slots
+                           for  initarg = (getf (cdr slot) :initarg)
+                           when initarg
+                           collect (intern (symbol-name initarg))))
+         (base-keys '(width height))
+         (all-keys  (remove-duplicates (append base-keys local-keys))))
+    `(progn
+       ;; Define the actual Fat Component class
+       (defclass ,name ,superclasses
+         ,slots
+         ,@options)
+
+       ;; Genereate the DSL builder macro
+       (defmacro ,name (&optional ((&rest initargs &key ,@all-keys &allow-other-keys) nil) &body children)
+         ;; Ignore all-keys, they are just for tab-completion
+         (declare (ignore ,@all-keys))
+         (if children
+             `(make-instance ',',name ,@initargs :children (list ,@children))
+             `(make-instance ',',name ,@initargs)))
+
+       (export ',name)
+       )))
+
 
 ;; === Component ===
 

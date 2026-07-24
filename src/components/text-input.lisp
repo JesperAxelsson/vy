@@ -1,6 +1,6 @@
 (in-package #:vy.component)
 
-(defclass text-input (vy-component)
+(defcomponent text-input (vy-component)
   ((buffer     :initform (make-instance 'text-buffer) :accessor input-buffer)
    (payload    :initform (make-text-payload)          :accessor payload)
    (font-size  :initform 16.0                         :accessor font-size  :initarg :font-size)

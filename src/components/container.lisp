@@ -1,6 +1,6 @@
 (in-package #:vy.component)
 
-(defclass row (vy-container)
+(defcomponent row (vy-container)
   ((bg-color :initarg :bg-color :initform nil   :accessor row-bg-color)
    ))
 
@@ -18,7 +18,7 @@
   (root-widget comp)
   )
 
-(defclass col (vy-container)
+(defcomponent col (vy-container)
   ((bg-color :initarg :bg-color :initform nil   :accessor col-bg-color)
    ))
 

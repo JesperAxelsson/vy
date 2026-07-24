@@ -1,6 +1,6 @@
 (in-package #:vy.component)
 
-(defclass label (vy-component)
+(defcomponent label (vy-component)
   ((text      :initarg :text      :initform ""         :accessor text )
    (color     :initarg :color     :initform #xFFFFFFFF :accessor color)
    (font-size :initarg :font-size :initform 16.0       :accessor font-size)
