@@ -67,12 +67,21 @@
                              (:file "components/label")
                              (:file "components/text-input")
 
-                             (:file "examples/main")
-
                              (:file "renderers/cairo/cairo")
-                              )))
+                             )))
   :description "Core data layer and business logic")
 
+(defsystem #:vy/examples
+  :description "Example application"
+  :author "Jesper Axelsson"
+  :license ""
+  :depends-on (#:vy/core) 
+  :serial t
+  :components ((:module "examples"
+                :serial t
+                :components ((:file "package")
+                             (:file "main"))))
+  )
 
 (defsystem #:vy/tests
   :author "Jesper Axelsson"

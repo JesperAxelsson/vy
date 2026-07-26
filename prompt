@@ -1,0 +1,3652 @@
+package.lisp
+---
+(uiop:define-package vy
+  (:use #:cl)
+  (:export #:start-app)
+  ;; (:local-nicknames (#:gtk #:gtk4))
+  )
+
+
+---
+vy.asd
+---
+(defsystem #:vy
+  :version "0.0.1"
+  :author "Jesper Axelsson"
+  :license ""
+  :depends-on (#:vy/core #:trivial-package-local-nicknames)
+  :description "Testing ui development"
+  :components ((:file "package"))
+  :in-order-to ((test-op (test-op "vy/tests"))))
+
+
+(defsystem #:vy/core
+  :version "0.0.1"
+  :author "Jesper Axelsson"
+  :license ""
+  :serial t
+  :depends-on (#:alexandria
+               #:trivia
+               #:glfw
+               #:cl-opengl
+               #:cl-cairo2
+               #:bordeaux-threads
+               #:trivial-main-thread
+               ;; #:lparallel
+               #:log4cl
+               #:trivial-package-local-nicknames
+               )
+  :components ((:module "src"
+                :serial t
+                :components ((:file "package")
+                             
+                             (:file "core/util")
+                             (:file "core/payloads")
+                             (:file "core/slot-map")
+                             (:file "core/soa")
+
+                             (:file "core/render-context")
+                             (:file "core/widget-registry")
+                             (:file "core/widget-context"       :depends-on ("core/render-context"))
+                             
+                             ;; Widgets
+                             (:file "widgets/toggle-widget"     :depends-on ("core/widget-context"))
+                             (:file "widgets/button-widget"     :depends-on ("core/widget-context"))
+                             (:file "widgets/container-widget"  :depends-on ("core/widget-context"))
+                             (:file "widgets/text-widget"       :depends-on ("core/widget-context"))
+                             (:file "widgets/text-input-widget" :depends-on ("core/widget-context"))
+
+
+                             (:file "core/renderer")
+                             
+                             ;; Systems
+                             (:file "core/layout")
+                             
+                             ;; ?
+                             (:file "core/window")
+
+                             (:file "core/engine")
+                             
+                             (:file "core/component-registry")
+                             (:file "core/component")
+
+                             ;; Components
+                             (:file "core/text-buffer")
+                             (:file "components/window-root")
+                             (:file "components/container")
+                             (:file "components/button")
+                             (:file "components/switch")
+                             (:file "components/label")
+                             (:file "components/text-input")
+
+                             (:file "examples/main")
+
+                             (:file "renderers/cairo/cairo")
+                              )))
+  :description "Core data layer and business logic")
+
+
+(defsystem #:vy/tests
+  :author "Jesper Axelsson"
+  :license ""
+  :depends-on ("vy/core"
+               "fiveam")
+  :serial t
+  :components ((:module "tests"
+                :serial t
+                :components
+                ((:file "main")
+                 (:file "test-layout")
+                 (:file "test-render-context")
+                 (:file "test-widget")
+
+                 )))
+  :description "Test system for vy"
+  :perform (test-op (op c) 
+                    (symbol-call :fiveam :run! (uiop:find-symbol* :vy-suite :vy.tests))))
+  
+
+
+
+---
+src/package.lisp
+---
+;; The Goal and 3-Tier Architecture
+;; Our overarching goal is to merge the blistering, zero-allocation speed of
+;; a C-style native GUI (like FLTK) with the declarative developer experience
+;; of modern frameworks (like Vue and Flutter). We achieve this through a strictly
+;; decoupled 3-tier architecture. At the foundation is the Data-Oriented Backend,
+;; a flat memory arena that strictly handles Flexbox math, hit-testing, and GPU
+;; rendering. Above that sits a layer of "Fat" CLOS Components—stateful, persistent
+;; objects that manage UI lifecycles, memory recycling for virtual lists, and safely
+;; survive live-code hot-reloads. Tying it all together is a Declarative DSL Macro
+;; that allows developers to write clean, nested UI templates which seamlessly compile
+;; down into blazing-fast DOD array instructions.
+;; The tiers are:
+;; - Components - CLOS - Has one root widget but can have more if needed
+;; - Widgets    - SoA  - Has one root primitive but can store more in primitives-refs p-list
+;; - Primitives - SoA
+;;
+;; The two base component are vy-component and vy-container
+;;
+;; State of implementation
+;; - Rendering with Cairo
+;; - Basic flexbox layout
+;; - Basic layout system
+;;    - Some basic events can live with the widget
+;;    - More complex behavior that depend on state lives with components
+;; - Logical Tree (CLOS components): Storing use intent, heirarchy and state
+;; - Physical Tree (DOD widgets):
+;; - Input & Hit-testing: Widget calls it's component
+;; - Event Bubbling: Components bubbles up its events to its parent
+;; - Dirty tracking in both widget and primitive
+;;
+;; TODO Phase 2:
+;; - Text rendering & Shaping - Done
+;; - Clipping and scissoring - Done
+;; - Scrolling - Done
+;; - Focus & keyboard handling
+;; - Z-ordering & overlays, we already have basic support for z-ordering
+;; - Improved layout with padding and margins
+;;
+;; TODO: Phase 3:
+;; - Reactivity
+;; - Theming & Styling
+;; - Animations & transitions
+;; - Resource management
+;;
+;; Final Engine Loop
+;;
+;; Your Final Engine Loop
+;; With this Hybrid Dual-State architecture locked in, your engine's main loop becomes incredibly clean and predictable:
+;; Input Phase: Process mouse/keyboard against the current DOD Scissor Boxes.
+;; Logic Phase: Update your external State Manager. Fire callbacks that might mutate CLOS properties (colors/text) or CLOS topology (adding/removing children).
+;; Sync Phase (Conditional): * If topology changed: Wipe DOD arrays, run a full sync-to-dod from the CLOS root.
+;; If only properties changed: Directly update the specific DOD array slots and mark dirty-p.
+;; Layout Phase (Conditional): If anything is marked dirty, run measure-tree and arrange-tree.
+;; Render Phase: Blast the clip-xs and clip-ys to the screen.
+
+;; ==============================================================================
+;; The Goal and 3-Tier Architecture
+;; ==============================================================================
+;; Our overarching goal is to merge the blistering, zero-allocation speed of
+;; a C-style native GUI (like FLTK) with the declarative developer experience
+;; of modern frameworks (like Vue and Flutter). We achieve this through a strictly
+;; decoupled 3-tier architecture.
+;;
+;; 1. Components (CLOS): "Fat", stateful, persistent objects that manage UI
+;;    lifecycles, handle complex user intent (like text buffers), and survive
+;;    live-code hot-reloads. They own the *Logical* state.
+;; 2. Widgets (SoA): The Data-Oriented Sandbox. They handle Flexbox math and
+;;    spatial geometry. Widgets create and own their own data payloads in isolated
+;;    memory. They own the *Spatial* state.
+;; 3. Primitives (SoA): The flat memory arena for GPU rendering instructions.
+;;
+;; The absolute rule of this engine is the Strict Firewall: CLOS components must
+;; never touch DOD memory (like %metadata) directly. They only push data across
+;; the boundary using explicit Widget APIs (e.g., `sync-text-widget`).
+;;
+;; ==============================================================================
+;; State of Implementation
+;; ==============================================================================
+;; - Rendering with Cairo
+;; - Flexbox layout & clipping/scissoring
+;; - Event Bubbling: Components bubble events up the logical tree.
+;; - The Commit Phase: Robust explicit state synchronization via template pattern.
+;; - Bulletproof Hot-Reloading: Topology rebuilds happen inside the tick loop
+;;   and are shielded by error handlers, preventing crashes on malformed code.
+;;
+;; TODO Phase 2 (Current Focus):
+;; - Declarative DSL Macro (`defcomponent`) to replace `make-instance` boilerplate
+;; - Scrolling, Focus & keyboard handling (WIP)
+;; - Virtual Lists (Enabled by our zero-allocation Commit Phase architecture)
+;; - Z-ordering & overlays
+;;
+;; TODO Phase 3:
+;; - Theming & Styling
+;; - Animations & transitions
+;; - Resource management
+;;
+;; ==============================================================================
+;; The Engine Loop (The Commit Phase Architecture)
+;; ==============================================================================
+;; 1. Hot-Reload Check: If the layout pointer changed, wipe DOD/CLOS arrays
+;;    (except the registry) and safely rebuild the topology.
+;; 2. Input Phase: Process mouse/keyboard, delegating to the CLOS tree.
+;;    Event handlers mutate Lisp state and flag components dirty (`mark-dirty`).
+;; 3. Commit Phase (`sync-all-widgets`): Traverse the CLOS tree. Dirty components
+;;    call public Widget APIs to overwrite DOD payloads. Zero garbage allocation.
+;; 4. Layout Phase (Conditional): If DOD flags are dirty, run `measure-tree` and
+;;    `arrange-tree`.
+;; 5. Render Phase: Blast primitives and clip-rects to the GPU.
+;; ==============================================================================
+
+
+;; To get types:
+;; Tool A: The declaim ftype (The Global Contract)
+;; Tool B: The the Operator (The Inline Guarantee)
+;; We should use serapeteum!
+
+;; Slow down loop
+(declaim (optimize (debug 3) (speed 1) (safety 3)))
+
+;; For release
+;; (declaim (optimize (speed 3) (debug 0) (safety 0)))
+
+;; Has constants and small utility functions as well as type definitions
+(uiop:define-package #:vy.utils
+  (:use #:cl #:alexandria #:trivia)
+  (:export #:create-sym-name
+           #:*monospace-ratio*
+           #:logical-id
+           #:physical-id
+           #:layout-mask
+           ;; Null
+           #:+null-index+
+           #:+null-id+
+           #:null-id-p
+           #:null-index-p
+           #:valid-id-p
+           #:valid-index-p
+           ;; Layout Byte
+           #:+dir-byte+
+           #:+justify-byte+
+           #:+align-byte+
+
+           ;; Layout Direction
+           #:+dir-absolute+
+           #:+dir-row+
+           #:+dir-col+
+
+           ;; Layout Justify
+           #:+justify-start+
+           #:+justify-center+
+           #:+justify-end+
+           #:+justify-evenly+
+           #:+justify-between+
+
+           ;; Layout Align
+           #:+align-start+
+           #:+align-center+
+           #:+align-end+
+           #:+align-stretch+
+
+           ;; Layout Size
+           #:+size-byte+
+           #:+size-fixed-w+
+           #:+size-fixed-h+
+           #:+size-fixed-both+
+
+           ;; Layout Utils
+           #:make-layout-mask
+           #:unpack-layout-mask
+
+           ;; Interaction
+           #:state-mask
+           #:+state-hover+
+           #:+state-pressed+
+           #:+state-focused+
+
+           ;; Stopwatch
+           #:*stopwatch-enabled*
+           #:with-stopwatch
+           ))
+
+
+;; Payloads and meta data
+(uiop:define-package #:vy.payloads
+  (:use #:cl #:alexandria #:trivia)
+  (:export #:text-payload
+           #:make-text-payload
+           #:text-payload-text
+           #:text-payload-font-size
+           #:text-payload-bold
+           #:text-payload-italic
+           #:text-payload-underline
+           #:text-payload-cursor-pos
+
+           #:toggle-payload
+           #:make-toggle-payload
+           #:toggle-payload-is-on
+           )
+  )
+
+;; Keeps track of logical<->physical ids
+(uiop:define-package #:vy.slot-map
+  (:use #:cl #:alexandria #:vy.utils)
+  (:export #:slot-map
+           #:slot-reverse-lookup
+           #:sm-active-count
+
+           #:make-slot-map
+           #:init-slot-map
+           #:make-initialized-slot-map
+           #:slot-allocate
+           #:slot-remove-and-swap
+           ;; #:slot-deallocate ;; I think only slot-remove-and-swap is needed
+           #:slot-lookup
+           #:reset-slot-map
+
+           #:format-id
+
+           #:define-property
+           ))
+
+;; Structure Of Array Macro
+(uiop:define-package #:vy.soa
+  (:use #:cl #:alexandria #:trivia #:vy.utils)
+  (:export :define-soa)
+  )
+
+
+;; Has all the primitive rectangles and texts etc that should be rendered.
+;; Uses slot-map for ID and SoA macro.
+(uiop:define-package #:vy.render-context
+  (:use #:cl #:alexandria #:trivia #:vy.slot-map #:vy.soa #:vy.utils)
+  (:export #:*render-context*
+           #:render-context
+           #:create-render-context
+           #:allocate-primitive
+           #:deallocate-primitive
+           #:update-primitive
+           #:sort-draw-list
+           #:clear-all-primitives
+           #:pick-primitives
+           #:pack-color
+           #:next-primitive
+           #:primitive-idx
+           #:link-primitive
+           #:sync-head-primitive
+           #:sync-linked-primitive
+           #:sync-primitive
+           #:primitive-mark-dirty
+           #:reset-render-context
+           #:with-rc
+           ))
+
+(uiop:define-package #:vy.renderer
+  (:use #:cl #:alexandria #:trivia #:vy.slot-map #:vy.render-context #:vy.utils #:vy.payloads)
+  (:export #:renderer
+           #:render
+           #:resize
+           #:cleanup
+           #:clear-canvas
+           #:draw-rect
+           #:draw-text
+           #:renderer-logical-width
+           #:renderer-logical-height
+           #:renderer-physical-width
+           #:renderer-physical-height
+
+           ;; Implementation
+           #:cairo-renderer))
+
+
+;; Keeps track of all the widgets. Has a reference to the first primitive
+;; Uses slot-map for ID and SoA macro.
+(uiop:define-package #:vy.widget-context
+  (:use #:cl #:alexandria #:trivia #:vy.slot-map #:vy.soa #:vy.utils #:vy.render-context)
+  (:export #:*widget-context*
+           #:create-widget-context
+           #:allocate-widget
+           #:widget-remove
+           #:widget-add-child
+           #:sync-widgets-to-renderer
+           #:with-wc
+           #:do-children
+           #:do-children-reverse
+           #:hit-test-tree
+           #:point-in-rect
+           #:scroll-widget
+           #:reset-widget-context
+           #:reverse-lookup
+
+           ;; Registry
+           #:register-widget-callback
+           #:get-widget-callback
+
+           ;; with-widget macro...
+           #:with-widget
+           #:%type
+           #:%x
+           #:%y
+           #:%w
+           #:%h
+           #:%req-x
+           #:%req-y
+           #:%req-w
+           #:%req-h
+           #:%clip-x
+           #:%clip-y
+           #:%clip-w
+           #:%clip-h
+
+           #:%gap
+           #:%layout-mask
+           #:%flex-grow
+           #:%pad-t
+           #:%pad-b
+           #:%pad-r
+           #:%pad-l
+
+           #:%primitive-ref
+           #:%first-primitive-id
+           #:%dirty
+           #:%metadata
+           #:%state
+           #:%component-id
+           #:%parent-id
+           #:%first-child-id
+           #:%last-child-id
+           #:%next-sibling-id
+           #:%prev-sibling-id
+
+           #:add-state
+           #:remove-state
+           #:toggle-state
+           #:has-state-p
+
+           #:set-direction
+           #:set-justify
+           #:set-align
+
+           #:add-size-flag
+           #:remove-size-flag
+           #:has-size-flag-p
+
+           #:set-padding
+           ))
+
+;; Actual widget implementations
+(uiop:define-package #:vy.widget
+  (:use #:cl #:alexandria #:trivia #:vy.slot-map #:vy.soa #:vy.utils #:vy.render-context
+        #:vy.widget-context #:vy.payloads
+        )
+  (:export #:create-solid-widget
+           #:create-toggle-widget
+           #:create-container-widget
+           #:create-text-widget
+           #:create-text-input-widget
+           #:sync-text-widget
+           #:sync-text-input-widget
+           #:sync-toggle-widget
+           ))
+
+
+;; Measure and arranging, using a simple flex box algorithm
+(uiop:define-package #:vy.layout
+  (:use #:cl #:alexandria #:trivia #:vy.slot-map #:vy.widget-context #:vy.widget #:vy.utils
+        #:vy.render-context ;; For testing
+        )
+  (:export #:measure-tree
+           #:arrange-tree
+           #:transform-and-clip-tree
+           ))
+
+(uiop:define-package #:vy.component
+  (:use #:cl #:alexandria #:trivia
+        #:vy.widget
+        #:vy.widget-context
+        #:vy.slot-map
+        #:vy.utils
+        #:vy.payloads)
+  (:export #:*component-registry*
+           #:component-registry
+           #:lookup-component
+           #:handle-ui-event
+           #:mark-dirty
+           #:root-widget
+
+           ;; Compnent macro
+           #:defcomponent
+
+           ;; Lifetime events
+           #:mount
+           #:build
+           #:sync
+           #:sync-all-widgets
+
+           ;; Components
+           #:window-root
+           #:row
+           #:col
+           #:button
+           #:label
+           #:toggle-switch
+           #:text-input
+
+           ;; Text buffer
+           #:text-buffer
+           #:insert-char
+           #:delete-backward
+           #:delete-forward
+           #:move-cursor
+           #:clear-selection
+           ))
+
+(uiop:define-package #:vy.engine
+  (:use #:cl #:alexandria #:trivia
+        #:vy.renderer
+        #:vy.render-context
+        #:vy.widget
+        #:vy.widget-context
+        #:vy.layout
+        #:vy.utils
+        #:vy.slot-map ;; Just for format-id, should move it to a better place
+        #:vy.component
+
+        )
+  (:export #:*engine*
+           #:start-engine
+           #:engine-focus)
+  )
+
+(trivial-package-local-nicknames:add-package-local-nickname :glfw  :org.shirakumo.fraf.glfw :vy.engine)
+(trivial-package-local-nicknames:add-package-local-nickname :bt    :bordeaux-threads        :vy.engine)
+(trivial-package-local-nicknames:add-package-local-nickname :gl    :cl-opengl               :vy.engine)
+
+
+
+;; Dump site of the other stuff
+(uiop:define-package #:vy.core
+  (:use #:cl #:alexandria #:trivia
+        #:vy.renderer
+        #:vy.render-context
+        #:vy.widget ;; Really needed?
+        #:vy.widget-context
+        #:vy.layout ;; Really needed?
+        #:vy.component
+        #:vy.utils
+        #:vy.slot-map ;; Just for format-id, should move it to a better place
+        #:vy.engine
+        )
+  (:export #:start-app
+           #:*root-widget*))
+
+(trivial-package-local-nicknames:add-package-local-nickname :glfw  :org.shirakumo.fraf.glfw :vy.core)
+(trivial-package-local-nicknames:add-package-local-nickname :bt    :bordeaux-threads        :vy.core)
+(trivial-package-local-nicknames:add-package-local-nickname :gl    :cl-opengl               :vy.core)
+(trivial-package-local-nicknames:add-package-local-nickname :cairo :cl-cairo2               :vy.core)
+
+
+---
+src/widgets/button-widget.lisp
+---
+(in-package #:vy.widget)
+
+(defun create-solid-widget (x y w h color
+                            &key parent 
+                                 (component-id +null-id+)
+                                 (gap 10.0)
+                                 (flex-grow 0.0)
+                                 (direction +dir-absolute+)
+                                 (justify   +justify-start+)
+                                 (align     +align-start+))
+  (let* ((widget-id (allocate-widget :parent (or parent +null-id+)
+                                     :component-id component-id))
+         (prim-id (allocate-primitive :x x
+                                      :y y
+                                      :w w
+                                      :h h
+                                      :color color 
+                                      :z-level 1
+                                      ;; :type :rectangle :color 
+                                      )))
+    (with-widget widget-id
+
+            ;; Store position 
+            (setf %x x)
+            (setf %y y)
+            (setf %w w)
+            (setf %h h)
+
+            ;; Store requested size
+            (setf %req-w       w)
+            (setf %req-h       h)
+            (setf %gap         gap) 
+            (setf %flex-grow   flex-grow)
+            (setf %layout-mask (make-layout-mask direction justify align)) ;;  eh, add later
+            ;; (format t "Req w: ~A h: ~A ~%" (aref req-ws w-idx)
+            ;; (aref req-hs w-idx))
+        
+            ;; Store meta info
+            (setf %first-primitive-id prim-id)
+
+            widget-id
+            )))
+
+
+---
+src/widgets/container-widget.lisp
+---
+(in-package #:vy.widget)
+
+(defun create-container-widget (w h
+                                &key (parent       +null-id+)
+                                     (bg-color     nil)
+                                     (component-id +null-id+)
+                                     (gap          10.0)
+                                     (flex-grow     0.0)
+                                     (direction    +dir-row+)
+                                     (justify      +justify-start+)
+                                     (align        +align-start+)
+                                     (scrollable   nil))
+
+  (assert (not (null parent)) () "parent sparentould not be null")
+  (assert (not (null component-id)) () "component-id scomponent-idould not be null")
+
+  (let ((w-id (allocate-widget :parent parent
+                               :component-id component-id
+                               :type :container))
+        (safe-w (if w (float w) 0.0))
+        (safe-h (if h (float h) 0.0)))
+    (with-widget w-id
+
+      ;; Store position
+      (setf %w     safe-w
+            %h     safe-h
+            %req-w safe-w
+            %req-h safe-h)
+
+      ;; Layout parameters
+      (setf %gap       gap)
+      (setf %flex-grow flex-grow)
+      (set-padding 10.0)
+
+      ;; Determine the layout mask
+      (setf %layout-mask (make-layout-mask direction justify align))
+
+      (when w (add-size-flag +size-fixed-w+))
+      (when h (add-size-flag +size-fixed-h+))
+
+      (when scrollable
+        (if (= direction +dir-col+)
+            (add-size-flag  +size-fixed-w+)
+            (add-size-flag  +size-fixed-h+)))
+
+      (if bg-color
+          (let ((bg-prim (allocate-primitive :color bg-color :z-level 0)))
+            (setf %first-primitive-id bg-prim))
+          (setf %first-primitive-id +null-id+))
+
+      (setf %dirty t))
+    w-id)
+  )
+
+
+---
+src/widgets/text-input-widget.lisp
+---
+(in-package #:vy.widget)
+
+(defun create-text-input-widget (&key (parent       +null-id+)
+                                      (component-id +null-id+)
+                                      (w            200.0)
+                                      (h            32.0)
+                                      (bg-color     #x222222FF)
+                                      (text-color   #xFFFFFFFF)
+                                      (cursor-color #xFF0000FF)
+                                      )
+  "Allocated a text input widget"
+  
+  (let* ((w-id (allocate-widget :parent       parent
+                                :component-id component-id
+                                :type :text-input))
+         (payload     (make-text-payload))
+         (bg-prim     (allocate-primitive :color bg-color     :z-level 1 :type :rect))
+         (text-prim   (allocate-primitive :color text-color   :z-level 2 :type :text
+                                          :payload payload))
+         (cursor-prim (allocate-primitive :color cursor-color :z-level 3 :type :rect))
+         )
+
+    (link-primitive bg-prim   text-prim)
+    (link-primitive text-prim cursor-prim)
+
+    (with-widget w-id
+      (setf %w (float w)
+            %h (float h)
+            %req-w (float w)
+            %req-h (float h)
+            %first-primitive-id bg-prim
+            %primitive-ref (list :bg bg-prim :text text-prim :cursor cursor-prim)
+            %metadata payload
+            %dirty t)
+      (add-size-flag +size-fixed-both+))
+    w-id))
+
+(defun sync-text-input-widget (w-id text font-size cursor-pos)
+  "Update the text widget's payload and marks it dirty"
+  (with-widget w-id
+    (setf (text-payload-text       %metadata) (princ-to-string text)
+          (text-payload-font-size  %metadata) (float font-size)
+          (text-payload-cursor-pos %metadata) cursor-pos
+          %dirty t)))
+
+(register-widget-callback
+ :text-input :sync
+ (lambda (idx x y w h refs meta)
+   (declare (ignore x y)
+            (type text-payload meta))
+   (let* ((text-lid   (getf refs :text))
+          (cursor-lid (getf refs :cursor))
+          (font-size  (text-payload-font-size  meta))
+          (cursor-pos (text-payload-cursor-pos meta))
+
+          ;; Extract the logical ID of this widget to cross-check global focus
+          (my-lid (reverse-lookup idx))
+          (is-focused (with-widget my-lid
+                        (has-state-p +state-focused+)))
+
+          ;; Layout offset inside the box
+          (pad-l 8.0)
+          (pad-t 8.0)
+          (char-w (* font-size *monospace-ratio*))
+          (cursor-x (+ pad-l (* cursor-pos char-w))))
+
+     ;; Update text string and position
+     (update-primitive text-lid
+                       :rel-x pad-l
+                       :rel-y pad-t
+                       :w (max 0.0 (- w (* pad-l 2.0)))
+                       :h (max 0.0 (- h (* pad-t 2.0)))
+                       :payload meta)
+
+     ;; Update cursor position and toggle visibility
+     (update-primitive cursor-lid
+                       :rel-x cursor-x
+                       :rel-y pad-t
+                       :w (if is-focused 2.0 0.0)
+                       :h font-size)
+
+     )
+   ))
+
+
+---
+src/widgets/text-widget.lisp
+---
+(in-package #:vy.widget)
+
+
+
+(defun create-text-widget (&key (parent       +null-id+)
+                                (component-id +null-id+)
+                                (color        #xFFFFFFFF))
+  "Widget that renders static text."
+
+  (assert (not (null parent)) () "parent should not be null")
+
+  (let* ((w-id (allocate-widget :parent parent
+                                :component-id component-id
+                                :type :text))
+         (payload (make-text-payload)))
+
+    (with-widget w-id
+      (setf %metadata payload)
+      (setf %layout-mask  (make-layout-mask +dir-row+ +justify-start+ +align-start+ +size-fixed-both+))
+
+      ;; Add underlaying primitive
+      (let ((prim-id (allocate-primitive :color   color
+                                         :z-level 0
+                                         :type    :text
+                                         :payload payload)))
+        (setf %first-primitive-id prim-id)))
+
+    w-id
+    ))
+
+(defun sync-text-widget (w-id text font-size)
+  "Update the text widget's payload and marks it dirty"
+  (with-widget w-id
+    (setf (text-payload-text      %metadata) (princ-to-string text)
+          (text-payload-font-size %metadata) (float font-size)
+          %dirty t)))
+
+(register-widget-callback
+ :text :measure
+ (lambda (idx meta max-w max-h)
+   (declare (ignore max-h)
+            (type text-payload meta))
+
+
+   (let* ((text            (text-payload-text      meta))
+          (font-size       (text-payload-font-size meta))
+          (font-width      (* font-size *monospace-ratio*))
+          (len             (length text))
+          (unconstrained-w (* len font-width))
+
+          (w (if max-w (min (float max-w) unconstrained-w) unconstrained-w))
+
+          (chars-per-line (if max-w (max 1 (floor w font-width))
+                              len))
+          (lines          (ceiling len chars-per-line))
+          (h              (* lines font-size)))
+
+     (with-wc (req-ws req-hs) *widget-context*
+       (setf (aref req-ws idx) w
+             (aref req-hs idx) h))
+     )))
+
+
+---
+src/widgets/toggle-widget.lisp
+---
+(in-package #:vy.widget)
+
+
+(defun create-toggle-widget (w h bg-color knob-color
+                             &key (parent +null-id+)
+                                  (component-id +null-id+))
+  (let* ((w-id  (allocate-widget :parent parent 
+                                 :component-id component-id
+                                 :type :toggle))
+         (bg-prim   (allocate-primitive :color bg-color   :z-level 1))
+         (knob-prim (allocate-primitive :color knob-color :z-level 2))
+         (payload   (make-toggle-payload))
+         )
+
+    ;; Link the primitives together
+    (link-primitive bg-prim knob-prim)
+
+    (with-widget w-id
+      ;; Core widget data for layout
+      (setf %w       w
+            %h       h
+            %req-w   w
+            %req-h   h
+            %first-primitive-id bg-prim)
+      
+      ;; Add meta data
+      (setf %primitive-ref (list :bg bg-prim :knob knob-prim)
+            %metadata      payload
+            %dirty         t)
+        
+      ;; Link to component
+      (when component-id
+        (setf %component-id component-id)))
+    w-id
+    ))
+
+
+(defun sync-toggle-widget (w-id is-on on-color off-color)
+  "Updates the toggle widget's payload and primitive colors, then marks it dirty."
+  (with-widget w-id
+    (let ((bg-lid (getf %primitive-ref :bg))
+          (current-color (if is-on on-color off-color)))
+      (setf (toggle-payload-is-on %metadata) is-on)
+      (update-primitive bg-lid :color current-color)
+      (setf %dirty t))))
+
+
+(register-widget-callback 
+ :toggle :sync
+ (lambda (idx x y w h refs meta)
+   (declare (ignore idx x y)
+            (type toggle-payload meta))
+   (let* ((knob-lid (getf refs :knob))
+          (is-on    (toggle-payload-is-on meta)))
+     
+     (let* ((pad 3.0)
+            (knob-size (- h (* pad 2.0)))
+            (knob-rel-x (if is-on (- w knob-size pad) pad)))
+
+       (update-primitive knob-lid 
+                         :rel-x knob-rel-x 
+                         :rel-y pad
+                         :w knob-size
+                         :h knob-size
+                         :payload meta)))))
+
+
+
+
+
+---
+src/renderers/cairo/cairo.lisp
+---
+(in-package #:vy.renderer)
+
+;; --- Cairo Renderer ---
+
+(defmacro with-cairo-state (&body body)
+  "Executes BODY within cairo:save / cairo:restore block."
+  `(progn 
+     (cairo:save)
+     (unwind-protect
+          (progn ,@body)
+       (cairo:restore))))
+
+(defclass cairo-renderer (renderer)
+  (
+   (name    :initform "cairo" :accessor cr-name)
+   (texture :initform nil     :accessor cr-texture)
+   (pbo     :initform nil     :accessor cr-pbo)
+
+   ))
+
+(defmethod initialize-instance :after ((renderer cairo-renderer) &key width height)
+  (declare (ignore width height))
+  ;; (log:info "Init renderer ~A ~Ax~A" (cr-name renderer) width height)
+  
+  ;; (setf (cr-surface renderer) (cairo:create-image-surface :argb32 width height))
+  ;; (setf (cr-context renderer) (cairo:create-context (cr-surface renderer)))
+  )
+
+(defmethod resize :after ((renderer cairo-renderer) log-w log-h phys-w phys-h)
+  ;; (log:info "Resizing Cairo Surface to ~Ax~A" phys-w phys-h)
+    
+  ;; (when (cr-context renderer) (cairo:destroy (cr-context renderer)))
+  ;; (when (cr-surface renderer) (cairo:destroy (cr-surface renderer)))
+
+  ;; (setf (cr-surface renderer) (cairo:create-image-surface :argb32 phys-w phys-h))
+  ;; (setf (cr-context renderer) (cairo:create-context (cr-surface renderer)))
+  
+  ;; 1. Generate IDs if missing
+  (unless (cr-texture renderer)
+    (setf (cr-texture renderer) (first (gl:gen-textures 1))))
+  (unless (cr-pbo renderer)
+    (setf (cr-pbo renderer) (first (gl:gen-buffers 1))))
+
+  (gl:bind-buffer :pixel-unpack-buffer 0)
+  
+  ;; 2. Allocate the empty VRAM Texture
+  (gl:bind-texture  :texture-2d (cr-texture renderer))
+  (gl:tex-parameter :texture-2d :texture-min-filter :linear)
+  (gl:tex-parameter :texture-2d :texture-mag-filter :linear)
+  (gl:tex-image-2d  :texture-2d 0 :rgba8 phys-w phys-h 0 :bgra :unsigned-int-8-8-8-8-rev (cffi:null-pointer))
+
+  ;; 3. Allocate the PBO (The DMA bridge)
+  (gl:bind-buffer  :pixel-unpack-buffer (cr-pbo renderer))
+  ;; :stream-draw tells the driver: "We will write to this every frame, and read it once "
+  (%gl:buffer-data :pixel-unpack-buffer (* phys-w phys-h 4) (cffi:null-pointer) :stream-draw)
+  (gl:bind-buffer  :pixel-unpack-buffer 0) 
+
+  )
+
+(defmethod cleanup (renderer)
+  ;; (when (cr-context renderer) (cairo:destroy (cr-context renderer)))
+  ;; (when (cr-surface renderer) (cairo:destroy (cr-surface renderer)))
+  )
+
+
+(defmethod render ((renderer cairo-renderer))
+  (let ((w (renderer-physical-width renderer))
+        (h (renderer-physical-height renderer))
+        (stride (* (renderer-physical-width renderer) 4))
+        )
+
+    ;; (log:info "Start cairo render! ~Ax~A Scale ~Ax~A" w h
+
+    (gl:bind-buffer :pixel-unpack-buffer (cr-pbo renderer))
+    (let ((mapped-ptr (gl:map-buffer :pixel-unpack-buffer :write-only)))
+    
+      ;; === Cairo Drawing === 
+      (let* ((surface (cairo:create-image-surface-for-data mapped-ptr :argb32 w h stride))
+             (cairo:*context* (cairo:create-context surface))
+             )
+      
+        ;; Setup
+        (with-cairo-state
+          (cairo:set-operator :clear)
+          (cairo:paint))
+
+        ;; UI
+        (clear-canvas renderer '(0.39 0.58 0.93 1.0))
+    
+        (with-cairo-state
+          (cairo:scale (renderer-scale-x renderer) 
+                       (renderer-scale-y renderer))
+
+          ;; (cairo:scale 1.0
+          ;; 1.0)
+          ;; (log:info "Scale ~A ~A" (renderer-scale-x renderer) (renderer-scale-y renderer))
+          ;; (log:info "=== Start draw ===")
+
+          (with-rc (count xs ys ws hs 
+                          clip-xs clip-ys clip-ws clip-hs                          
+                          types payloads
+                          colors draw-list)
+              *render-context*
+            (loop for i from 0 below count
+                  for ix = (aref draw-list i) 
+                  do (let ((type    (aref types ix))
+                           (payload (aref payloads ix))
+                           
+                           (x (aref xs ix))
+                           (y (aref ys ix))
+                           (w (aref ws ix))
+                           (h (aref hs ix))
+                           
+                           (cx (aref clip-xs ix))
+                           (cy (aref clip-ys ix))
+                           (cw (aref clip-ws ix))
+                           (ch (aref clip-hs ix))
+
+                           (color (aref colors ix)))
+                              
+                       (when (and (> w 0) (> h 0))
+                         (with-cairo-state
+                           ;; Set scissor box
+                           (cairo:rectangle cx cy cw ch)
+                           (cairo:clip)
+                           
+                           (case type
+                             (:rect
+                              (draw-rect renderer x y w h color))
+                             (:text 
+                              (draw-text renderer x y w h payload color)))
+                           
+                           ))))
+          
+            ;; (log:info "=== End draw ===")
+            )
+
+          ;; Flush
+          (cairo:surface-flush surface)
+        
+          ;; Cleanup
+          (cairo:destroy cairo:*context*)
+          (cairo:destroy surface)
+          )
+        )
+      
+      ;; Unbind PBO
+      (gl:unmap-buffer :pixel-unpack-buffer))
+
+    ;; === OpenGL Texture Init === 
+
+    
+    ;; === Upload pixels to GPU
+
+    (gl:enable :texture-2d)
+    (gl:bind-texture :texture-2d (cr-texture renderer))
+    (gl:tex-sub-image-2d :texture-2d 0 0 0 w h :bgra :unsigned-int-8-8-8-8-rev (cffi:null-pointer))
+  
+    ;; Reset pixel store state so we don't break standard OpenGL textures later
+    (gl:pixel-store :unpack-row-length 0)
+    
+    ;; === Draw to screen ===
+
+    (gl:matrix-mode :projection)
+    (gl:load-identity)
+    (gl:ortho 0 w h 0 -1 1)
+    (gl:matrix-mode :modelview)
+    (gl:load-identity)
+
+    (gl:begin :quads)
+    (gl:tex-coord 0 0) (gl:vertex 0 0)
+    (gl:tex-coord 1 0) (gl:vertex w 0)
+    (gl:tex-coord 1 1) (gl:vertex w h)
+    (gl:tex-coord 0 1) (gl:vertex 0 h)
+    (gl:end))
+
+  (gl:disable :texture-2d))
+
+(defmethod clear-canvas ((renderer cairo-renderer) color)
+  (declare (ignore color))
+  ;; (log:info "Clear canvas ~A~&" (renderer-name renderer))
+  )
+
+(defmethod draw-rect ((renderer cairo-renderer) x y width height color)
+  ;; (log:info "Color ~A" color)
+  (let (
+        (r (/ (ldb (byte 8 24) color) 255.0))
+        (g (/ (ldb (byte 8 16) color) 255.0))
+        (b (/ (ldb (byte 8  8) color) 255.0))
+        (a (/ (ldb (byte 8  0) color) 255.0))
+        )
+    (with-cairo-state
+      (cairo:set-source-rgba r g b a)
+      (cairo:rectangle x y width height)
+      (cairo:fill-path)))
+  )
+
+(defmethod draw-text ((renderer cairo-renderer) x y w h payload color)
+  (declare (type text-payload payload))
+  (let* ((text      (text-payload-text      payload))
+         (font-size (text-payload-font-size payload))
+         (bold      (text-payload-bold      payload))
+         (italic    (text-payload-italic    payload))
+         ;; (underline (getf payload :underline nil))
+
+         (slant  (if italic :italic :normal))
+         (weight (if bold    :bold   :normal))
+        
+         (r (/ (ldb (byte 8 24) color) 255.0))
+         (g (/ (ldb (byte 8 16) color) 255.0))
+         (b (/ (ldb (byte 8  8) color) 255.0))
+         (a (/ (ldb (byte 8  0) color) 255.0))
+         )
+    (with-cairo-state 
+      (cairo:set-source-rgba r g b a)
+      (cairo:select-font-face "Inconsolata" slant weight)
+      (cairo:set-font-size font-size)
+
+      (let* ((char-w (* font-size *monospace-ratio*))
+             (line-h font-size)
+             (chars-per-line (max 1 (floor w char-w)))
+             (len (length text)))
+      
+        (loop for i from 0 below len by chars-per-line
+              for line-num from 0
+              do (let* ((end (min len (+ i chars-per-line)))
+                        (line-str (subseq text i end))
+                        (line-y (+ y (* line-num line-h) (* line-h 0.8))))
+                   (cairo:move-to (ffloor x) (ffloor line-y))
+                   (cairo:show-text line-str)))
+        )
+      )
+    ))
+
+
+
+
+---
+src/components/button.lisp
+---
+(in-package #:vy.component)
+
+(defcomponent button (vy-container)
+  ((state                                 :initform :none      :accessor state)
+   (color         :initarg :color         :initform #x00FF00FF :accessor color)
+   (hover-color   :initarg :hover-color   :initform #xFF0000FF :accessor hover-color)
+   (pressed-color :initarg :pressed-color :initform #x0000FFFF :accessor pressed-color)
+   ))
+
+(defmethod build ((comp button) parent-widget)
+  ;; (log:info "Build with id ~A" (component-id comp))
+  (assert (not (null-id-p parent-widget)))
+  
+  (let ((w (width  comp))
+        (h (height comp))
+        (color (match (state comp)
+                 (:hover   (hover-color   comp))
+                 (:pressed (pressed-color comp))
+                 (_        (color         comp)))))
+    
+    (setf (root-widget comp) 
+          (create-container-widget w h
+                                   :bg-color     color 
+                                   :parent       parent-widget
+                                   :component-id (component-id comp)
+                                   :direction    +dir-row+
+                                   :justify      +justify-center+
+                                   :align        +align-center+))))
+
+(defmethod handle-ui-event ((comp button) (event (eql :mouse-down)) &key &allow-other-keys)
+  (with-widget (root-widget comp)
+    (add-state +state-pressed+))
+  
+  (mark-dirty comp)
+
+  (log:info "Mouse down ~A" (component-id comp))
+  
+  ;; Bubble!
+  (when (parent comp)
+    (handle-ui-event (parent comp) event)))
+
+
+(defmethod handle-ui-event ((comp button) (event (eql :mouse-up)) &key &allow-other-keys)
+  (with-widget (root-widget comp)
+    (remove-state +state-pressed+))
+  
+  (mark-dirty comp)
+
+  ;; (log:info "Mouse up ~A" (component-id comp))
+  
+  ;; Bubble!
+  (when (parent comp)
+    (handle-ui-event (parent comp) event)))
+
+
+
+---
+src/components/container.lisp
+---
+(in-package #:vy.component)
+
+(defcomponent row (vy-container)
+  ((bg-color :initarg :bg-color :initform nil   :accessor row-bg-color)
+   ))
+
+
+(defmethod build ((comp row) parent-widget)
+  ;; Allocate widget
+  (log:info "Build row")
+  (setf (root-widget comp)
+        (create-container-widget (width  comp) 
+                                 (height comp)
+                                 :direction +dir-row+
+                                 :bg-color (row-bg-color comp)
+                                 :parent parent-widget
+                                 :component-id (component-id   comp)))
+  (root-widget comp)
+  )
+
+(defcomponent col (vy-container)
+  ((bg-color :initarg :bg-color :initform nil   :accessor col-bg-color)
+   ))
+
+
+(defmethod build ((comp col) parent-widget)
+  (log:info "Build col")
+
+  ;; Allocate widget
+  (setf (root-widget comp)
+        (create-container-widget (width  comp) 
+                                 (height comp)
+                                 :direction +dir-col+
+                                 :bg-color (col-bg-color comp)
+                                 :scrollable t
+                                 :parent parent-widget
+                                 :component-id (component-id comp)))
+  (root-widget comp)
+  )
+
+(defmethod handle-ui-event ((comp col) (event (eql :scroll)) &key dx dy)
+  (declare (ignore dx))
+
+  (scroll-widget (root-widget comp) dy)
+  (mark-dirty comp)
+  t)
+
+
+
+---
+src/components/label.lisp
+---
+(in-package #:vy.component)
+
+(defcomponent label (vy-component)
+  ((text      :initarg :text      :initform ""         :accessor text )
+   (color     :initarg :color     :initform #xFFFFFFFF :accessor color)
+   (font-size :initarg :font-size :initform 16.0       :accessor font-size)
+   (bold      :initarg :bold      :initform nil        :accessor bold)
+   (italic    :initarg :italic    :initform nil        :accessor italic)
+   (underline :initarg :underline :initform nil        :accessor underline)
+   ))
+
+
+(defmethod build ((comp label) parent-widget)
+  (let ((text-id (create-text-widget :parent       parent-widget
+                                     :component-id (component-id comp)
+                                     :color        (color comp)
+                                     )))
+    (setf (root-widget comp) text-id)
+    text-id))
+
+(defmethod sync ((comp label))
+  (when (needs-sync-p comp)
+    (when-let ((w-id (valid-id-p (root-widget comp))))
+      (sync-text-widget w-id (text comp)  (font-size comp)))
+    (setf (needs-sync-p comp) nil)))
+
+---
+src/components/switch.lisp
+---
+(in-package #:vy.component)
+
+(defcomponent toggle-switch (vy-component)
+  ((state      :initform nil        :accessor state)
+   (on-color   :initform #x00FF00FF :accessor on-color)
+   (off-color  :initform #x555555FF :accessor off-color)
+   (knob-color :initform #xFFFFFFFF :accessor knob-color)
+   ))
+
+
+(defmethod build ((comp toggle-switch) parent-widget)
+  (let ((w (or (width  comp) 60.0))
+        (h (or (height comp) 30.0))
+        (current-bg-color (off-color comp)))
+    (setf (root-widget comp) 
+          (create-toggle-widget w h
+                                current-bg-color
+                                (knob-color comp)
+                                :parent parent-widget
+                                :component-id (component-id comp)))
+    (root-widget comp)))
+
+
+(defmethod handle-ui-event ((comp toggle-switch) (event (eql :mouse-down)) &key &allow-other-keys)
+  ;; Toggle set state
+  (setf (state comp) (not (state comp)))
+  (mark-dirty comp)
+  t)
+
+(defmethod sync ((comp toggle-switch))
+  (when-let ((w-id (valid-id-p (root-widget comp))))
+    (sync-toggle-widget w-id (state comp) (on-color comp) (off-color comp))))
+
+---
+src/components/text-input.lisp
+---
+(in-package #:vy.component)
+
+(defcomponent text-input (vy-component)
+  ((buffer     :initform (make-instance 'text-buffer) :accessor input-buffer)
+   (payload    :initform (make-text-payload)          :accessor payload)
+   (font-size  :initform 16.0                         :accessor font-size  :initarg :font-size)
+   (color      :initform #xFFFFFFFF                   :accessor color      :initarg :color)
+   ))
+
+(defmethod initialize-instance :after ((comp text-input) 
+                                       &key 
+                                       (text ""))
+  (setf (text (input-buffer comp)) text))
+
+(defmethod text ((comp text-input))
+  (text (input-buffer comp)))
+
+(defmethod (setf text) (val (comp text-input))
+  (setf (text (input-buffer comp)) val)
+  (mark-dirty comp))
+
+
+(defmethod build ((comp text-input) parent-widget)
+  "Allocates the widget and the text primitive to draw the buffer."
+  (let ((wid (create-text-input-widget :parent       parent-widget
+                                       :component-id (component-id comp)
+                                       ;; :font-size    (font-size comp)
+                                       :text-color   (color comp)
+                                       ;; :text         (text (input-buffer comp))
+                                       )))
+    (setf (root-widget comp) wid)
+
+    (with-widget wid
+      (set-padding 5.0))
+    
+    wid)
+  )
+
+
+(defmethod sync ((comp text-input))
+  (when-let ((w-id (valid-id-p   (root-widget comp)))
+             (buf  (input-buffer comp)))
+    (sync-text-input-widget w-id (text buf) (font-size comp) (cursor-pos buf))))
+
+
+(defmethod handle-ui-event ((comp text-input) (event (eql :mouse-down)) &key &allow-other-keys)
+  t)
+
+(defmethod handle-ui-event ((comp text-input) (event (eql :key-down)) &key key modifiers &allow-other-keys)
+  ;; (with-widget (root-widget comp))
+  
+  (let ((buf (input-buffer comp))
+        (dirty nil))
+    
+    (case key
+      (:left      (move-cursor buf -1)  (setf dirty t))
+      (:right     (move-cursor buf  1)  (setf dirty t))
+      (:backspace (delete-backward buf) (setf dirty t))
+      (:delete    (delete-forward  buf) (setf dirty t))
+      (otherwise
+       (let ((name (symbol-name key)))
+         (when (= (length name) 1)
+           (let ((char (char name 0)))
+             (unless (member :shift modifiers)
+               (setf char (char-downcase char)))
+    
+             (insert-char buf char)
+             (setf dirty t)))))
+      )
+  
+    (when dirty
+      (mark-dirty comp))))
+
+
+---
+src/components/window-root.lisp
+---
+(in-package #:vy.component)
+
+(defcomponent window-root (vy-container) ())
+
+(defmethod build ((comp window-root) parent-widget)
+  ;; (declare (ignore parent-widget))
+  (assert (null-id-p parent-widget) ()
+          "Window root widget should be +null-id+")
+
+  (setf (root-widget comp)
+        (create-container-widget (width comp)
+                                 (height comp)
+                                 :parent +null-id+
+                                 :component-id (component-id comp)))
+  (root-widget comp))
+
+
+---
+src/core/component-registry.lisp
+---
+(in-package #:vy.component)
+
+(defvar *component-registry* nil 
+  "Keeps track of active components")
+
+(defclass component-registry ()
+  ((next-id :initform 1                            :accessor registry-next-id)
+   (map     :initform (make-hash-table :test 'eql) :accessor registry-map)))
+
+
+(defun register-component (registry component)
+  "Registers the component and assigns an unique Id"
+  (let ((id (registry-next-id registry)))
+    (setf (gethash id (registry-map registry)) component)
+    (incf (registry-next-id registry))
+    id)
+  )
+
+(defun lookup-component (registry id)
+  "Return the component at the id"
+  (gethash id (registry-map registry)))
+
+(defun deregister-component (registry id)
+  (remhash id (registry-map registry)))
+
+---
+src/core/component.lisp
+---
+(in-package #:vy.component)
+
+;; === Component Macro ===
+(defmacro defcomponent (name superclasses slots &rest options)
+  "Defines a CLOS class and a matching DSL marco for UI construction."
+  (let* ((local-keys (loop for  slot in slots
+                           for  initarg = (getf (cdr slot) :initarg)
+                           when initarg
+                           collect (intern (symbol-name initarg))))
+         (base-keys '(width height))
+         (all-keys  (remove-duplicates (append base-keys local-keys))))
+    `(progn
+       ;; Define the actual Fat Component class
+       (defclass ,name ,superclasses
+         ,slots
+         ,@options)
+
+       ;; Genereate the DSL builder macro
+       (defmacro ,name (&optional ((&rest initargs &key ,@all-keys &allow-other-keys) nil) &body children)
+         ;; Ignore all-keys, they are just for tab-completion
+         (declare (ignore ,@all-keys))
+         (if children
+             `(make-instance ',',name ,@initargs :children (list ,@children))
+             `(make-instance ',',name ,@initargs)))
+
+       (export ',name)
+       )))
+
+
+;; === Component ===
+
+(defvar *id-gen* 1)
+(defun generate-id ()
+  (incf *id-gen*)
+  *id-gen*)
+
+(defclass vy-component ()
+  ((id           :initform (generate-id) :accessor component-id)
+   (root-widget  :initform +null-id+     :accessor root-widget)
+   (parent       :initform nil           :accessor parent)
+
+   ;; Nil mean "Auto/Flex"
+   (width        :initform nil           :accessor width  :initarg :width)
+   (height       :initform nil           :accessor height :initarg :height)
+   (needs-sync-p :initform t             :accessor needs-sync-p)
+   ))
+
+(defclass vy-container (vy-component)
+  ((children     :initform nil           :accessor children :initarg :children))
+  )
+
+(defmethod initialize-instance :after ((component vy-component) &key)
+  ;; (log:info "Init the think! ~A" *component-registry*)
+  (if *component-registry*
+      (progn
+        (setf (component-id component) (register-component *component-registry* component))
+        ;; (log:info "Init component ~A ~A" (format-id (component-id component)) (class-name (class-of component)))
+        )
+      (error "Attempted to instansiate ~A outside of an active engine context"
+             (class-name (class-of component)))))
+
+;; === Generics ===
+
+(defgeneric mount (component parent-comp)
+  (:documentation "Recursively mount a component"))
+
+
+(defgeneric build (component parent-widget)
+  (:documentation "Recursively build a component"))
+
+(defgeneric sync (component)
+  (:documentation "Recursively sync a components widget data"))
+
+(defgeneric sync-all-widgets (component)
+  (:documentation "Syncs all components down the tree"))
+
+(defgeneric handle-ui-event (component event &key &allow-other-keys)
+  (:documentation "Takes a fat event and handles it,
+return t   to stop propagation
+return nil to continue  propagation"))
+
+
+(defgeneric mark-dirty (component)
+  (:documentation "Mark components widgets as dirty"))
+
+
+(defgeneric destroy (component)
+  (:documentation "Tears down component and free all children"))
+
+
+;; === Base implementation ===
+
+(defmethod mount ((comp vy-component) parent-comp)
+  ;; (log:info "Mounting: ~A" comp)
+  (setf (parent comp) parent-comp)
+  comp)
+
+(defmethod mount ((comp vy-container) parent-comp)
+  (call-next-method)
+  ;; (log:info "Mounting children: ~A" comp)
+
+  (loop for child in (children comp)
+        do (mount child comp))
+
+  comp)
+
+(defmethod build :after ((comp vy-container) parent-widget)
+  (declare (ignore parent-widget))
+  (let ((parent-widget (root-widget comp)))
+    (loop for child in (children comp)
+          do (build child parent-widget))))
+
+
+(defmethod sync ((comp vy-component))
+  "Default implementation does nothing"
+  nil)
+
+
+(defmethod sync-all-widgets ((comp vy-component))
+  "Sync one widget and reset if needed"
+  (when (needs-sync-p comp)
+    (sync comp)
+    (setf (needs-sync-p comp) nil)))
+
+(defmethod sync-all-widgets :after ((comp vy-container))
+  "Loop through all components in the tree below"
+  (loop for child in (children comp)
+        do (sync-all-widgets child)))
+
+(defmethod mark-dirty ((comp vy-component))
+  (setf (needs-sync-p comp) t)
+  (with-widget (root-widget comp)
+    (setf %dirty t)))
+
+
+;; --- Handle ui events ---
+
+(defmethod handle-ui-event ((comp vy-component) (event (eql :mouse-enter)) &rest args &key &allow-other-keys)
+  (with-widget (root-widget comp)
+    (add-state +state-hover+))
+
+  (mark-dirty comp)
+
+  ;; (log:info "Mouse enter! ~A" (component-id comp))
+
+  ;; Bubble!
+  (when (parent comp)
+    (apply #'handle-ui-event (parent comp) event args)))
+
+
+(defmethod handle-ui-event ((comp vy-component) (event (eql :mouse-leave)) &rest args &key &allow-other-keys)
+  ;; TODO: Clear for real and not remove other states!
+  (with-widget (root-widget comp)
+    (remove-state +state-hover+))
+
+  (mark-dirty comp)
+
+  ;; (log:info "Mouse leave ~A" (component-id comp))
+
+  ;; Bubble!
+  (when (parent comp)
+    (apply #'handle-ui-event (parent comp) event args)))
+
+
+(defmethod handle-ui-event ((comp vy-component) event &rest args &key &allow-other-keys)
+  (declare (dynamic-extent args))
+  ;; Bubble!
+  (when (parent comp)
+    (apply #'handle-ui-event (parent comp) event args)))
+
+
+;; --- Detroy ---
+
+(defmethod destroy (comp)
+  (dolist (child (children comp))
+    (destroy child))
+
+  (when-let ((root (valid-id-p (root-widget comp))))
+    (widget-remove root))
+
+  (when *component-registry*
+    (deregister-component *component-registry* (component-id comp)))
+  )
+
+
+---
+src/core/engine.lisp
+---
+(in-package #:vy.engine)
+
+
+;; === Vars ===
+
+(defclass vy-engine ()
+  ((window         :initform nil       :accessor engine-window   :initarg :window)
+   (renderer       :initform nil       :accessor engine-renderer :initarg :renderer)
+   (running-p      :initform t         :accessor engine-running-p)
+   (root-component :initform nil       :accessor engine-root-component)
+   
+   (hover-widget   :initform +null-id+ :accessor engine-hover)
+   (focused-widget :initform nil       :accessor engine-focus)
+   (state-widget   :initform nil       :accessor engine-state)
+
+   ;; User ui callback in two parts to support hotreloading
+   (init-fn-sym    :initform nil       :accessor engine-init-fn-sym :initarg :init-fn-sym)
+   (init-fn-ptr    :initform nil       :accessor engine-init-fn-ptr :initarg :init-fn-ptr)
+   ))
+
+(defvar *engine* nil)
+
+
+;; === Implementation ===
+
+
+
+(defun update-ui-layout (root window-width window-height)
+  ;; (log:info "Update ui! ~Ax~A ~%" (float window-width) (float window-height))
+  (measure-tree root)
+  (arrange-tree root 0.0 0.0 (float window-width) (float window-height))
+  (transform-and-clip-tree root
+                           0.0 0.0
+                           0.0 0.0
+                           (float window-width) (float window-height))
+
+  )
+
+(defun render-engine-frame (window renderer)
+  "Handles resize detection and visual rendering."
+  (let ((log-w (glfw:width  window))
+        (log-h (glfw:height window)))
+
+    (match (glfw:framebuffer-size window)
+      ((list phys-w phys-h)
+
+       ;; Handle resize
+       (when (or (/= log-w (renderer-logical-width renderer))
+                 (/= log-h (renderer-logical-height renderer))
+                 (/= phys-w (renderer-physical-width renderer))
+                 (/= phys-h (renderer-physical-height renderer)))
+
+
+         (with-stopwatch "Window resize"
+           (resize renderer log-w log-h phys-w phys-h))
+         (gl:viewport 0 0 phys-w phys-h))
+
+       (handler-case
+           (with-stopwatch "Draw"
+             (vy.render-context:sort-draw-list)
+             (gl:clear :color-buffer)
+             (render renderer))
+         (error (e)
+           (log:error "Render got error: ~A" e)))
+
+       (with-stopwatch "Swap"
+         (glfw:swap-buffers window))
+
+       (setf (ui-needs-redraw window) nil))
+      (_ (log:error "Framebuffer size returned an unexpected format!")))))
+
+(defun lookup-component-by-widget (widget-id)
+  (when (and (not (null widget-id)) (not  (null-id-p widget-id)))
+    (with-widget widget-id
+      (when-let* ((comp-id (valid-id-p %component-id)))
+        (lookup-component *component-registry* comp-id)
+        ))))
+
+(defun process-mouse-hover (engine mouse-x mouse-y)
+  (let* ((root-comp (engine-root-component engine))
+         (new-id (if root-comp 
+                     (hit-test-tree (root-widget root-comp) mouse-x mouse-y)
+                     +null-id+))
+         (old-id (engine-hover engine)))
+
+    (unless (eql new-id old-id)
+      ;; First old mouse leave event
+      (when-let ((comp (lookup-component-by-widget old-id)))
+        (handle-ui-event comp :mouse-leave))
+
+      ;; Then the new mouse enter event
+      (when-let ((comp (lookup-component-by-widget new-id)))
+        (handle-ui-event comp :mouse-enter)))
+
+    (setf (engine-hover engine) new-id)))
+
+
+(defun engine-tick (engine)
+  "Executes one complete frame of the pipeline"
+
+  ;; Hot reloading!
+  (when-let ((fn-sym (engine-init-fn-sym engine)))
+    (let ((current-ptr (fdefinition fn-sym)))
+      (when (not (eq current-ptr (engine-init-fn-ptr engine)))
+        (log:info "Loading new ui layout ~A!" fn-sym)
+
+        ;; Update engine pointer
+        (setf (engine-init-fn-ptr engine) current-ptr)
+        (handler-case 
+            (load-app engine current-ptr)
+          (error (e)
+            (log:error "UI Build Failed! Falling back to previous state. Error: ~A" e))))))
+
+  (let* ((win   (engine-window   engine))
+         (ren   (engine-renderer engine))
+         (mx (mouse-x      win))
+         (my (mouse-y      win))
+         (md (mouse-down-p win))
+         (state (engine-state    engine))
+         (new-hover (process-mouse-hover engine mx my))
+         (scroll-x (mouse-scroll-x win))
+         (scroll-y (mouse-scroll-y win))
+         )
+
+    (when-let* ((root-component (engine-root-component engine))
+                (root-widget    (root-widget           root-component)))
+    
+      ;; UI stuff
+
+      ;; Mouse events
+      (when (and state (not md))
+        (when-let ((comp (lookup-component-by-widget new-hover)))
+          (handle-ui-event comp :mouse-up)))
+
+      (when (and (not state) md)
+        ;; Remove focused flag from old widget
+        (let ((old-focus (engine-focus engine)))
+          (when (valid-id-p old-focus)
+            (with-widget old-focus
+              (log:info "Clear focus ~A" old-focus)
+              (remove-state +state-focused+))))
+
+        ;; Steal focus!
+        (setf (engine-focus engine) new-hover)
+
+        ;; Add focused flag to widget
+        (when (valid-id-p new-hover)
+          (with-widget new-hover
+            (log:info "Get focus ~A" new-hover)
+            (add-state +state-focused+)))
+
+        (when-let ((comp (lookup-component-by-widget new-hover)))
+          (handle-ui-event comp :mouse-down)))
+
+      ;; (log:info "Scroll before: ~A x ~A" scroll-y (not (zerop scroll-y)))
+
+      ;; Scroll handling
+      (when (or (not (zerop scroll-x)) (not (zerop scroll-y)))
+        (when-let ((comp (lookup-component-by-widget new-hover)))
+          (handle-ui-event comp :scroll :dx scroll-x :dy scroll-y)))
+
+      ;; Route Keyboard Events
+      (when-let ((keys (reverse (key-events win)))
+                 (comp (lookup-component-by-widget (engine-focus engine))))
+        (dolist (key-evt keys)
+          (destructuring-bind (key mods) key-evt
+            (handle-ui-event comp :key-down :key key :modifiers mods))))
+
+      ;; Reset state
+      (setf (key-events win) nil)
+      (setf (engine-state engine) md)
+      (setf (mouse-scroll-x win) 0.0
+            (mouse-scroll-y win) 0.0)
+
+      ;; Layout and drawing
+
+      (when (ui-needs-redraw win)
+        (setf (ui-needs-redraw win) nil)
+        
+        (when-let* ((render-start (get-internal-real-time)))
+          (handler-case  
+              (progn
+                ;; Component commit
+                (sync-all-widgets root-component)
+
+                ;; Layout Pass
+                (update-ui-layout root-widget
+                                  (renderer-logical-width  ren)
+                                  (renderer-logical-height ren))
+
+                ;; Sync to renderer
+                (sync-widgets-to-renderer)
+                (render-engine-frame win ren)
+
+                (let* ((render-end (get-internal-real-time))
+                       (render-ms (* 1000.0 (/ (float (- render-end render-start))))))
+                  (log:trace "PURE RENDER TIME: ~,2F ms" render-ms)))
+            (error (e)
+              (log:error "Sync error: ~A" e)))
+          )))))
+
+
+(defun run-window-loop (engine)
+  "Run the window loop, must run on the main thread for mac os."
+
+  (let ((window (engine-window engine))
+        (renderer (engine-renderer engine))
+        (frame-start (get-internal-real-time))
+        (target-frame-time (float (/ 1.0 60.0))))
+
+    ;; (log:info "Renderer and window setup")
+    (unwind-protect-case ()
+        (progn
+
+          (gl:clear-color 0.39 0.58 0.93 1.0)
+          (setf (glfw:swap-interval window) 1)
+
+          ;; Mark engine as started
+          (setf (engine-running-p engine) t)
+
+          ;; Event loop
+          (loop until (or (not (engine-running-p engine))
+                          (glfw:should-close-p window))
+                do
+                   (progn
+                     (setf frame-start (get-internal-real-time))
+
+                     (engine-tick engine)
+
+                     ;; Wait for events
+                     (glfw:poll-events :timeout t)
+
+                     ;; Sleep a bit so we don't spin the cpu
+                     (let* ((frame-time (float (- (get-internal-real-time) frame-start)))
+                            (sleep-time (- target-frame-time
+                                           (/ frame-time internal-time-units-per-second))))
+
+                       (when (plusp sleep-time)
+                         (sleep sleep-time))))
+
+                ))
+
+      (:normal
+       (log:info "Window is exiting gracefully"))
+
+      (:abort
+       (log:error "Vy Window crash detected!"))
+
+      (:always
+       ;; Cleanup
+       (log:info "Engine shutting down...")
+       (when renderer
+         (cleanup renderer))
+       (glfw:destroy window)
+       ))))
+
+
+(defun start-engine (width height title &key on-init (use-main-thread t))
+  "Bootstraps the engine, arenas and window then hands off the to the main thread to keep the repl responsive."
+  (if *engine* (log:error "The engine is already running!")
+      (progn
+        (flet ((engine-bootstrap-and-run ()
+                 (log:info "Starting Engine...")
+
+                 ;; Init GLFW
+                 (glfw:init)
+
+                 (unwind-protect-case ()
+                     (progn
+                       (setf *widget-context* (create-widget-context)
+                             *render-context* (create-render-context)
+                             *component-registry* (make-instance 'component-registry)
+                             )
+
+                       (let ((window   (make-instance 'vy-window :width width :height height :title title))
+                             (renderer (make-instance 'vy.renderer::cairo-renderer :width width :height height))
+                             )
+
+                         (setf *engine* (make-instance 'vy-engine :window window :renderer renderer))
+                         (setf (engine-init-fn-sym *engine*) on-init)
+
+                         ;; Run the main loop
+                         (run-window-loop *engine*)
+                         ))
+
+
+                   (:normal
+                    (log:info "Window is exiting gracefully"))
+
+                   (:abort
+                    (log:error "Vy Window crash detected!"))
+
+                   (:always
+                    ;; Cleanup
+                    (log:info "Engine shutting down...")
+                    (glfw:shutdown)
+                    (setf *engine* nil))
+                   )))
+
+
+          (if use-main-thread
+              (trivial-main-thread:with-body-in-main-thread (:blocking nil)
+                (engine-bootstrap-and-run))
+              (engine-bootstrap-and-run)))
+        )))
+
+
+(defun load-app (engine app-builder-fn)
+  "Loads view from function"
+
+  ;; Wipe the DOD memory
+  (vy.render-context:reset-render-context *render-context*)
+  (vy.widget-context:reset-widget-context *widget-context*)
+
+  ;; Wipe the Engine interaction state
+  (setf (engine-hover engine) +null-id+
+        (engine-focus engine) +null-id+)
+
+  (let ((app (funcall app-builder-fn)))
+    (build app +null-id+)
+
+    (setf (engine-root-component engine) app)
+    (setf (ui-needs-redraw (engine-window engine)) t)))
+
+
+---
+src/core/layout.lisp
+---
+(in-package #:vy.layout)
+
+(defun measure-tree (node-id &optional available-w available-h)
+  (declare (type logical-id node-id))
+  (with-wc (id-map types metadata
+                   first-child-ids next-sibling-ids
+                   xs ys ws hs 
+                   content-ws content-hs
+                   pad-ls pad-rs pad-ts pad-bs
+                   req-ws req-hs gaps flex-grows
+                   layout-masks)
+      *widget-context*
+      
+    ;; Consider using when-let to skip widget with from a bad generation
+    (let ((p-idx (slot-lookup id-map node-id)))
+      (when (null p-idx) 
+        (return-from measure-tree)) ;; Generational safety
+      
+      (let* ((pad-r (aref pad-rs p-idx))
+             (pad-l (aref pad-ls p-idx))
+             (pad-t (aref pad-ts p-idx))
+             (pad-b (aref pad-bs p-idx))
+             
+             (size-flags (ldb +size-byte+ (aref layout-masks p-idx)))
+             (is-fixed-w (not (zerop (logand size-flags +size-fixed-w+))))
+             (is-fixed-h (not (zerop (logand size-flags +size-fixed-h+)))))
+
+        ;; --- THE CALLBACK CHECK ---
+        ;; If the widget has a custom measure callback (like Text), let is size itself!
+        (when-let ((measure-cb (get-widget-callback (aref types p-idx) :measure)))
+          (funcall measure-cb p-idx (aref metadata p-idx) available-w available-h)
+          (return-from measure-tree))
+                   
+        ;; --- NORMAL CONTAINER MATH ---
+        ;; Calculate what constraints to pass down to children
+        (let ((child-avail-w (if is-fixed-w 
+                                 (max 0.0 (- (aref req-ws p-idx) pad-l pad-r)) 
+                                 (when available-w (max 0.0 (- available-w pad-l pad-r)))
+                                 ))
+              (child-avail-h (if is-fixed-h 
+                                 (max 0.0 (- (aref req-hs p-idx) pad-t pad-b))
+                                 (when available-h (max 0.0 (- available-h pad-t pad-b)))
+                                 ))
+              )
+          
+          (multiple-value-bind (dir)
+              (unpack-layout-mask (aref layout-masks p-idx))
+
+            (let ((child-count 0)
+                  (req-width 0.0f0)
+                  (req-height 0.0f0))
+              (do-children (child-id c-idx p-idx)
+                (measure-tree child-id child-avail-w child-avail-h)
+
+                (let ((c-w (aref req-ws c-idx))
+                      (c-h (aref req-hs c-idx))
+                      (gap (aref gaps   p-idx)))
+                  (ecase dir
+                
+                    (#.+dir-row+
+                     (incf req-width c-w)
+                     (setf req-height (max req-height c-h))
+                     (when (plusp child-count)
+                       (incf req-width gap)))
+                
+                    (#.+dir-col+
+                     (setf req-width (max req-width c-w))
+                     (incf req-height c-h)
+                     (when (plusp child-count)
+                       (incf req-height gap)))
+                
+                    (#.+dir-absolute+
+                     (setf req-width  (max req-width  c-w))
+                     (setf req-height (max req-height c-h)))
+                    ))
+            
+                ;; Must increase after the loop so gap works as correctly
+                (incf child-count)
+                )
+        
+              (let* ((final-width  (if (plusp child-count) req-width  (aref req-ws p-idx)))
+                     (final-height (if (plusp child-count) req-height (aref req-hs p-idx))))
+            
+                ;; Add padding
+                (incf final-width  (+ pad-l pad-r))
+                (incf final-height (+ pad-t pad-b))
+
+                ;; Set content size
+                (setf (aref content-ws p-idx) final-width
+                      (aref content-hs p-idx) final-height)
+
+                ;; Set inner size
+                (setf (aref req-ws p-idx) (if is-fixed-w (aref req-ws p-idx) final-width)
+                      (aref req-hs p-idx) (if is-fixed-h (aref req-hs p-idx) final-height)))
+              )))))))
+
+
+(declaim (inline calculate-inner))
+(defun calculate-inner (idx actual-x actual-y actual-w actual-h)
+  (declare (type single-float actual-x actual-y actual-w actual-h)
+           (type physical-id))
+  (with-wc (pad-ls pad-rs pad-ts pad-bs)
+      *widget-context*
+
+    (let ((inner-x (+ actual-x (aref pad-ls idx)))
+          (inner-y (+ actual-y (aref pad-ts idx)))
+          (inner-w (max 0.0f0 (- actual-w 
+                                 (aref pad-ls idx)
+                                 (aref pad-rs idx))))
+          (inner-h (max 0.0f0 (- actual-h
+                                 (aref pad-ts idx)
+                                 (aref pad-bs idx)))))
+      
+      (values inner-x inner-y inner-w inner-h))))
+
+
+(defun arrange-tree (node-id rel-x rel-y actual-w actual-h)
+  (declare (type logical-id node-id)
+           (type single-float rel-x rel-y actual-w actual-h))
+
+  (with-wc (id-map dirty-p
+                   first-child-ids 
+                   xs ys ws hs 
+                   rel-xs rel-ys
+                   pad-ls pad-rs pad-ts pad-bs
+                   req-ws req-hs gaps flex-grows
+                   layout-masks)
+      *widget-context*
+   
+    (let ((p-idx (slot-lookup id-map node-id)))
+      (when (null p-idx) 
+        ;; (log:error "Got the wrong generation in arrange-tree!")
+        (return-from arrange-tree)) ;; Generational safety
+
+      ;; Fetch the old geometry
+      (let ((old-x (aref rel-xs p-idx))
+            (old-y (aref rel-ys p-idx))
+            (old-w (aref ws p-idx))
+            (old-h (aref hs p-idx)))
+                      
+        ;; Only write and mark dirty if something ACTUALLY changed
+        (unless (and (= old-x rel-x)
+                     (= old-y rel-y)
+                     (= old-w actual-w)
+                     (= old-h actual-h))
+                                  
+          (setf (aref rel-xs p-idx) rel-x
+                (aref rel-ys p-idx) rel-y
+                (aref ws     p-idx) actual-w
+                (aref hs     p-idx) actual-h
+                
+                ;; Tell the sync loop to push this to the GPU.
+                (aref dirty-p p-idx) t)))
+
+      ;; Check if I have no children, stop here.
+      (when (null-id-p (aref first-child-ids p-idx))
+        (return-from arrange-tree))
+
+      ;; Setup the inner box (Content Area)
+      (multiple-value-bind (inner-x inner-y inner-w inner-h) 
+          (calculate-inner p-idx 0.0 0.0 actual-w actual-h)
+
+        (multiple-value-bind (dir justify align)
+            (unpack-layout-mask (aref layout-masks p-idx))
+
+          ;; (log:info "Widget ~A unpacked direction: ~A" node-id dir)
+          
+          (ecase dir
+                
+            (#.+dir-absolute+
+             (do-children (c-lid c-idx p-idx)
+               (arrange-tree c-lid
+                             (+ inner-x (aref xs c-idx))
+                             (+ inner-y (aref ys c-idx))
+                             (aref req-ws c-idx)
+                             (aref req-hs c-idx)
+                             )
+               )
+             )
+
+            (#.+dir-row+
+             (layout-direction p-idx t 
+                               justify align
+                               inner-x inner-y inner-h 
+                               actual-w 
+                               gaps flex-grows req-ws req-hs)
+             )
+                
+            (#.+dir-col+
+             (layout-direction p-idx nil
+                               justify align
+                               inner-y inner-x inner-w
+                               actual-h
+                               gaps flex-grows req-hs req-ws)
+             )
+            )
+          )))))
+
+
+
+;; If we need some more speed we can use main-axis and cross-axis
+;; and get rid of the if statements.
+(defun layout-direction (p-idx is-row-p justify-val align-val
+                         main-start cross-start inner-cross
+                         actual-main 
+                         gaps flex-grows req-mains req-crosses)
+  (let* ((parent-gap  (aref gaps p-idx))
+         (total-flex  0.0f0)
+         (total-req   0.0f0)
+         (child-count 0)
+         )
+              
+    
+    ;; Pass 1: Sum up all the flex-grow values of the children and required child space
+    (do-children (c-lid c-idx p-idx)
+      (incf total-flex (aref flex-grows c-idx))
+      (incf total-req  (aref req-mains  c-idx))
+      (incf child-count))
+
+    ;; Include gaps in the required space
+    (when (plusp child-count) 
+      (incf total-req (* parent-gap (1- child-count))))
+             
+    (let* ((left-over (max 0.0f0 (- actual-main total-req)))
+           (cursor main-start))
+      (cond
+        ;; Add #. reader macro later...
+        ((= justify-val +justify-end+)    (incf cursor left-over))
+        ((= justify-val +justify-center+) (incf cursor (/ left-over 2.0f0)))
+        )
+    
+      ;; Pass 2: Place the children
+      (do-children (c-lid c-idx p-idx)
+        (let* ((c-req-m (aref req-mains   c-idx))
+               (c-req-c (aref req-crosses c-idx))
+               (c-flex  (aref flex-grows  c-idx))
+                      
+               (flex-bonus (if (plusp total-flex)
+                               (* left-over (/ c-flex total-flex))
+                               0.0f0))
+               (final-main (+ c-req-m flex-bonus))
+             
+               ;; --- Align Logic ---
+               (final-cross (if (= align-val +align-stretch+)
+                                inner-cross
+                                c-req-c))
+               (cross-offset (cond 
+                               ((= align-val +align-end+)    (- inner-cross final-cross))
+                               ((= align-val +align-center+) (/  (- inner-cross final-cross) 2.0f0))
+                               (t 0.0f0)))
+
+               (cross-pos (+ cross-start cross-offset)))
+
+          ;; Route output
+          (if is-row-p 
+              (arrange-tree c-lid cursor    cross-pos final-main  final-cross)
+              (arrange-tree c-lid cross-pos cursor    final-cross final-main)
+              )
+
+          (incf cursor (+ final-main parent-gap))
+          )))))
+
+
+(defun transform-and-clip-tree (node-id parent-abs-x parent-abs-y
+                                parent-clip-x parent-clip-y 
+                                parent-clip-w parent-clip-h)
+  (declare (type logical-id node-id)
+           (type single-float parent-abs-x parent-abs-y 
+                 parent-clip-x parent-clip-y 
+                 parent-clip-w parent-clip-h))
+  
+  (with-wc (id-map first-child-ids 
+                   rel-xs rel-ys xs ys ws hs 
+                   clip-xs clip-ys clip-ws clip-hs
+                   scroll-xs scroll-ys dirty-p)
+      *widget-context*
+   
+    (let ((p-idx (slot-lookup id-map node-id)))
+      (when (null p-idx) 
+        ;; (log:error "Got the wrong generation in arrange-tree!")
+        (return-from transform-and-clip-tree)) ;; Generational safety
+
+      (let* ((my-abs-x (+ parent-abs-x (aref rel-xs p-idx)))
+             (my-abs-y (+ parent-abs-y (aref rel-ys p-idx)))
+             (my-w (aref ws p-idx))
+             (my-h (aref hs p-idx))
+            
+             (cx (max my-abs-x parent-clip-x))
+             (cy (max my-abs-y parent-clip-y))
+             (c-right  (min (+ my-abs-x my-w) (+ parent-clip-x parent-clip-w)))
+             (c-bottom (min (+ my-abs-y my-h) (+ parent-clip-y parent-clip-h)))
+
+             (cw (max 0.0f0 (- c-right  cx)))
+             (ch (max 0.0f0 (- c-bottom cy)))
+             )
+        
+        (unless (and (= (aref xs p-idx) my-abs-x)
+                     (= (aref ys p-idx) my-abs-y)
+                     (= (aref clip-xs p-idx) cx)
+                     (= (aref clip-ys p-idx) cy)
+                     (= (aref clip-ws p-idx) cw)
+                     (= (aref clip-hs p-idx) ch))
+          
+          (setf (aref xs p-idx) my-abs-x
+                (aref ys p-idx) my-abs-y
+                (aref clip-xs p-idx) cx
+                (aref clip-ys p-idx) cy
+                (aref clip-ws p-idx) cw
+                (aref clip-hs p-idx) ch
+                
+                ;; Clip has changed, mark as dirty
+                (aref dirty-p p-idx) t))
+
+        (when (null-id-p (aref first-child-ids p-idx))
+          (return-from transform-and-clip-tree))
+        
+        (let ((content-origin-x (- my-abs-x (aref scroll-xs p-idx)))
+              (content-origin-y (- my-abs-y (aref scroll-ys p-idx))))
+          (do-children (c-lid c-idx p-idx)
+            (transform-and-clip-tree c-lid 
+                                     content-origin-x 
+                                     content-origin-y
+                                     cx cy cw ch)))
+        ))))
+
+
+---
+src/core/main.lisp
+---
+(in-package #:vy.core)
+
+
+(defun setup ()
+  (let ((app-root
+          (window-root (:width 800.0 :height 600.0)
+            (row ()
+              (col (:bg-color #x334f33f2
+                    :width  120.0
+                    :height 100.0)
+                (text-input)
+                (toggle-switch)
+                (button (:width  160.0 :height 60.0)
+                  (label (:text "Press the 107")))
+
+                (label (:text "This is bananas and what else is there"
+                        :font-size 20.0))
+                (toggle-switch)
+                (toggle-switch)
+                (toggle-switch)
+                (toggle-switch))
+              (label (:text "Fluke right"))
+              (label (:text "Hello Row"))))))
+    (mount app-root nil)))
+
+
+(defun start-app (&optional (use-main-thread nil))
+  "Starts the app"
+
+  (start-engine 800 600 "Banan Vy"
+                :on-init 'setup
+                :use-main-thread use-main-thread)
+
+  ;; (format t "Created ~A widgets ~%" (vy.widget-context::wc-count *widget-context*))
+  )
+
+
+---
+src/core/payloads.lisp
+---
+(in-package #:vy.payloads)
+
+(defstruct text-payload
+  (text       ""  :type string)
+  (font-size  0.0 :type single-float)
+  (bold       nil :type boolean)
+  (italic     nil :type boolean)
+  (underline  nil :type boolean)
+  (cursor-pos 0   :type fixnum))
+
+(defstruct toggle-payload
+  (is-on nil :type boolean))
+
+---
+src/core/render-context.lisp
+---
+(in-package #:vy.render-context)
+
+(defvar *render-context* nil)
+
+(define-soa render-context
+  :prefix "RC"
+  :scalars ((dirty-z-p boolean  nil)
+            (id-map    slot-map (make-initialized-slot-map)))
+  :arrays (;; Hot arrays
+           (types     keyword          :rect)
+           (payloads  t                nil)
+
+           (xs        single-float     0.0)
+           (ys        single-float     0.0)
+           (rel-xs    single-float     0.0)
+           (rel-ys    single-float     0.0)
+           (ws        single-float     0.0)
+           (hs        single-float     0.0)
+
+           (clip-xs   single-float     0.0)
+           (clip-ys   single-float     0.0)
+           (clip-ws   single-float     0.0)
+           (clip-hs   single-float     0.0)
+
+           ;; Colors packed as 32-bit integers (A-R-G-B)
+           (colors    (unsigned-byte 32) 0)
+
+           ;; Draw ordering
+           (draw-list non-negative-fixnum 0)
+           (z-levels  fixnum              0)
+
+           ;; Primitive link
+           (next-primitive-ids logical-id +null-id+)
+           ))
+
+(defun allocate-primitive (&key (color #x00000000)
+                                (z-level 1)
+                                payload
+                                (x 0.0) (y 0.0) (w 0.0) (h 0.0)
+                                (type :rect)
+                                (ctx *render-context*))
+  (rc-ensure-capacity ctx)
+
+  (let* ((p-idx  (rc-count ctx))
+         (id-map (rc-id-map ctx))
+         (new-logical-id (slot-allocate id-map p-idx)))
+
+    (setf (aref (rc-types    ctx) p-idx) type)
+    (setf (aref (rc-payloads ctx) p-idx) payload)
+
+    ;; Fill in the raw geometry data
+    (setf (aref (rc-xs ctx) p-idx) x)
+    (setf (aref (rc-ys ctx) p-idx) y)
+    (setf (aref (rc-ws ctx) p-idx) w)
+    (setf (aref (rc-hs ctx) p-idx) h)
+    (setf (aref (rc-colors ctx) p-idx) color)
+    (setf (aref (rc-z-levels ctx) p-idx) z-level)
+
+    (setf (aref (rc-draw-list ctx) p-idx) p-idx)
+    (setf (rc-dirty-z-p ctx) t)
+
+    ;; Commit our new primitive
+    (incf (rc-count ctx))
+
+    new-logical-id
+    ))
+
+
+(defun deallocate-primitive (logical-id &optional (ctx *render-context*))
+  "Deletes a primitive safely."
+  (when-let ((p-idx (slot-lookup (rc-id-map ctx) logical-id)))
+    ;; Fix the reverse-link before we swap
+    (slot-remove-and-swap (rc-id-map ctx) logical-id)
+    (rc-swap ctx p-idx)
+
+    (setf (rc-dirty-z-p ctx) t)))
+
+(defun sort-draw-list (&optional (ctx *render-context*))
+  (when (rc-dirty-z-p ctx)
+    (let ((window (make-array (rc-count ctx) :displaced-to (rc-draw-list ctx) :element-type 'non-negative-fixnum)))
+      (stable-sort window (lambda (a b) (< (aref (rc-z-levels ctx) a)
+                                           (aref (rc-z-levels ctx) b))))
+
+      (setf (rc-dirty-z-p ctx) nil))))
+
+
+
+(declaim (inline pack-color))
+(defun pack-color (r g b a)
+  "Packs 4 8-bit color channels into a single 32-bit unsigned integer."
+  (declare (type (unsigned-byte 8) r g b a)
+           (optimize (speed 3) (safety 0)))
+  (logior (ash r 24)
+          (ash g 16)
+          (ash b  8)
+          a))
+
+(defun update-primitive (pid &key x y w h rel-x rel-y color payload (ctx *render-context*))
+   "Safely updates primitive properties, including payload text modifications"
+  (with-rc (id-map xs ys ws hs rel-xs rel-ys colors payloads dirty-z-p )
+      ctx
+    (let* ((p-idx (slot-lookup id-map pid)))
+
+      ;; Fill in the raw geometry data
+      (when x       (setf (aref xs       p-idx) x))
+      (when y       (setf (aref ys       p-idx) y))
+      (when w       (setf (aref ws       p-idx) w))
+      (when h       (setf (aref hs       p-idx) h))
+      (when rel-x   (setf (aref rel-xs   p-idx) rel-x))
+      (when rel-y   (setf (aref rel-ys   p-idx) rel-y))
+      (when color   (setf (aref colors   p-idx) color))
+      (when payload (setf (aref payloads p-idx) payload))
+
+      (setf dirty-z-p t)
+      )))
+
+(defun clear-all-primitives (&optional (ctx *render-context*))
+  (setf (rc-count ctx) 0)
+  )
+
+(defun pick-primitive (mx my &optional (ctx *render-context*))
+  "Pick first primitive at pos (mx, my) in Z order."
+  (with-slots (xs ys hs ws count
+                  z-levels draw-list id-map)
+      ctx
+    (loop for i from (1- count) downto 0
+          for ix = (aref draw-list i)
+          for x  = (aref xs ix)
+          for y  = (aref ys ix)
+          for w  = (aref ws ix)
+          for h  = (aref hs ix)
+
+          do (when (and (<= x mx (+ x w))
+                        (<= y my (+ y h)))
+               (return (aref id-map ix))))))
+
+
+(defun primitive-idx (lid  &optional (ctx *render-context*))
+  "Look up primitive index by id"
+  (slot-lookup (rc-id-map ctx) lid)
+  )
+
+(defun link-primitive (parent-lid child-lid  &optional (ctx *render-context*))
+  "Look up next primitive id or null"
+  (with-rc (id-map next-primitive-ids)
+      ctx
+    (let ((p-idx (primitive-idx parent-lid)))
+      (setf (aref next-primitive-ids p-idx) child-lid)))
+  )
+
+
+
+(defun sync-head-primitive (lid new-x new-y new-w new-h cx cy cw ch payload &optional (ctx *render-context*))
+  "Look up next primitive id or null"
+  (with-rc (id-map xs ys ws hs rel-xs rel-ys
+                   clip-xs clip-ys clip-ws clip-hs
+                   payloads)
+      ctx
+    (let ((idx (slot-lookup id-map lid)))
+      ;; Absolute Screen Pos = Widget Pos + Primitive Relative Offset
+      (setf (aref xs       idx) (+ new-x (aref rel-xs idx)))
+      (setf (aref ys       idx) (+ new-y (aref rel-ys idx)))
+      (setf (aref ws       idx) new-w)
+      (setf (aref hs       idx) new-h)
+      (setf (aref clip-xs  idx) cx)
+      (setf (aref clip-ys  idx) cy)
+      (setf (aref clip-ws  idx) cw)
+      (setf (aref clip-hs  idx) ch)
+      (setf (aref payloads idx) payload)
+      )))
+
+
+(defun sync-linked-primitive (lid new-x new-y cx cy cw ch payload &optional (ctx *render-context*))
+  "Look up next primitive id or null"
+  (with-rc (id-map xs ys rel-xs rel-ys
+                   clip-xs clip-ys clip-ws clip-hs
+                   payloads)
+      ctx
+    (let ((idx (slot-lookup id-map lid)))
+      ;; Absolute Screen Pos = Widget Pos + Primitive Relative Offset
+      (setf (aref xs       idx) (+ new-x (aref rel-xs idx)))
+      (setf (aref ys       idx) (+ new-y (aref rel-ys idx)))
+      (setf (aref clip-xs  idx) cx)
+      (setf (aref clip-ys  idx) cy)
+      (setf (aref clip-ws  idx) cw)
+      (setf (aref clip-hs  idx) ch)
+      (setf (aref payloads idx) payload)
+      ))
+  )
+
+
+(defun sync-primitive (lid new-x new-y new-w new-h cx cy cw ch payload &optional (ctx *render-context*))
+  (when (valid-id-p lid)
+    (sync-head-primitive lid new-x new-y new-w new-h cx cy cw ch payload ctx)
+
+    (loop for prim-id = (next-primitive lid)
+          then (next-primitive prim-id)
+          while (valid-id-p prim-id)
+          do (sync-linked-primitive prim-id new-x new-y cx cy cw ch payload ctx))))
+
+
+(defun next-primitive (lid  &optional (ctx *render-context*))
+  "Look up next primitive id or null"
+  (aref (rc-next-primitive-ids ctx) (primitive-idx lid)))
+
+
+(defun primitive-mark-dirty (&optional (ctx *render-context*))
+  (setf (rc-dirty-z-p ctx) t))
+
+
+(defun reset-render-context (&optional (ctx *render-context*))
+  (setf (rc-count     ctx) 0
+        (rc-dirty-z-p ctx) nil)
+  (vy.slot-map:reset-slot-map (rc-id-map ctx)))
+
+
+---
+src/core/renderer.lisp
+---
+(in-package #:vy.renderer)
+
+;; === Renderer ===
+
+(defclass renderer ()
+  ((name            :initform "generic"             :accessor renderer-name)
+   (clear-color     :initform '(0.39 0.58 0.93 1.0) :accessor renderer-clear-color)
+   (logical-width   :initform 800                   :accessor renderer-logical-width)
+   (logical-height  :initform 600                   :accessor renderer-logical-height)
+   (physical-width  :initform 800                   :accessor renderer-physical-width)
+   (physical-height :initform 600                   :accessor renderer-physical-height)
+   (scale-x         :initform 1.0                   :accessor renderer-scale-x)
+   (scale-y         :initform 1.0                   :accessor renderer-scale-y)
+   ))
+
+(defgeneric render (renderer)
+  (:documentation "Render one frame"))
+
+(defgeneric resize (renderer log-w log-h phys-w phys-h)
+  (:documentation "Resize renderer size"))
+
+(defgeneric cleanup (renderer)
+  (:documentation "Clean up class resources"))
+
+(defgeneric clear-canvas (renderer color)
+  (:documentation "Clear canvas with color"))
+
+(defgeneric draw-rect (renderer x y width height color)
+  (:documentation "Draw a rectangle with size"))
+
+(defgeneric draw-text (renderer x y width height text-payload color)
+  (:documentation "Draw text at position"))
+
+
+;; Base implementations
+
+(defmethod resize ((renderer renderer) log-w log-h phys-w phys-h)
+  ;; (log:info "Resizing Renderer Surface to ~Ax~A" phys-w phys-h)
+    
+  (setf (renderer-logical-width  renderer)  log-w)
+  (setf (renderer-logical-height renderer)  log-h)
+
+  (setf (renderer-physical-width  renderer) phys-w)
+  (setf (renderer-physical-height renderer) phys-h)
+    
+  (setf (renderer-scale-x renderer) (float (/ phys-w log-w)))
+  (setf (renderer-scale-y renderer) (float (/ phys-h log-h)))
+  )
+
+
+
+---
+src/core/slot-map.lisp
+---
+(in-package #:vy.slot-map)
+
+
+(defun pack-id (index generation)
+  (declare (type (unsigned-byte 24) index generation)
+           (optimize (speed 3) (safety 0)))
+  (logior (ash index 24) generation))
+
+(defun id-index (id)
+  (declare (type logical-id id)
+           (optimize (speed 3) (safety 0)))
+  (ash id -24))
+
+(defun id-generation (id)
+  (declare (type logical-id id)
+           (optimize (speed 3) (safety 0)))
+  (logand id #xFFFFFF))
+
+
+(defun format-id (id &optional (stream nil))
+  "Prints a human readable ID"
+  (if (null id)
+      (format stream "<ID NIL>")
+      (if (null-id-p id)
+          (format stream "<ID NULL>")
+          (format stream "<ID ~D:~D>"
+                  (id-generation id)
+                  (id-index      id)))))
+
+;; TODO: We sometimes use slot-<function-name> but should we use slot-map-<function-name> instead?
+(defstruct (slot-map (:conc-name sm-))
+  ;; Sparse arrays: Indexed by the 24-bit logical index
+  (generations      (make-array 256 :element-type '(unsigned-byte 32) :initial-element 1))
+  (physical-indices (make-array 256 :element-type '(unsigned-byte 32) :initial-element 0))
+
+  ;; Dense array: Index by raw physical index (Matches SoA memory layout)
+  (logical-ids      (make-array 256 :element-type 'logical-id         :initial-element +null-id+))
+
+  (first-free   0 :type physical-id)
+  (active-count 0 :type fixnum))
+
+(defun init-slot-map (sm)
+  "Initializes the free list so it point to the next free, ie 0 -> 1, 1 -> 2 etc
+  A value of +null-index+ means we are out of space"
+  (let ((phys-array (sm-physical-indices sm))
+        (len (length (sm-physical-indices sm))))
+    (loop for i from 0 below (1- len)
+          do (setf (aref phys-array i) (1+ i)))
+    (setf (aref phys-array (1- len)) +null-index+))
+  sm)
+
+(defun make-initialized-slot-map ()
+  (init-slot-map (make-slot-map)))
+
+(defun slot-allocate (sm physical-index)
+  "Claims an ID and maps it to a physical index"
+  (ensure-sm-capacity sm)
+
+  (let* ((idx (sm-first-free sm))
+         (packed-id (pack-id idx (aref (sm-generations sm) idx))))
+    ;; Pop of the list
+    (setf (sm-first-free sm)
+          (aref (sm-physical-indices sm) idx))
+
+    ;; Point this slot to the physical index
+    (setf (aref (sm-physical-indices sm) idx) physical-index)
+    (setf (aref (sm-logical-ids sm) physical-index) packed-id)
+
+    (incf (sm-active-count sm))
+
+    ;; Pack id and return
+    packed-id))
+
+(defun slot-remove-and-swap (sm logical-id)
+  "Frees the logical ID and returns the physical id that was freed"
+  (let* ((l-idx (id-index logical-id))
+         (p-idx (aref (sm-physical-indices sm) l-idx))
+         (tail-p-idx (1- (sm-active-count sm))))
+
+    (%slot-deallocate sm logical-id)
+
+    ;; If we are not deleting the last id
+    (when (< p-idx tail-p-idx)
+      (let* ((moving-lid (aref (sm-logical-ids sm) tail-p-idx))
+             (moving-l-idx (id-index moving-lid)))
+
+        ;; Move the tail ID into the deleted slot in our dense array
+        (setf (aref (sm-logical-ids sm) p-idx) moving-lid)
+
+        ;; Tell the sparse array where the moving widgets new memory address is
+        (setf (aref (sm-physical-indices sm) moving-l-idx) p-idx)))
+
+    ;; Return the index as promised
+    p-idx))
+
+;;TODO: Break out the validation to a separate function?
+(defun %slot-deallocate (sm logical-id)
+  "Kills the ID by incrementing its generation, and adds it back to the free pool.
+Returns t if the ID were active, otherwise nil"
+  (declare (type logical-id logical-id))
+
+  (let ((index      (id-index      logical-id))
+        (generation (id-generation logical-id)))
+    (if (= generation (aref (sm-generations sm) index))
+        (progn
+          (incf (aref (sm-generations sm) index))
+          (setf (aref (sm-physical-indices sm) index) (sm-first-free sm))
+          (setf (sm-first-free sm) index)
+          (setf (aref (sm-logical-ids sm) index) +null-id+)
+
+          (decf (sm-active-count sm)))
+        nil)))
+
+(defun slot-move (sm logical-id new-physical-id)
+  "Move the logical id to a new physical id"
+  (declare (type logical-id logical-id))
+
+  (let ((index      (id-index      logical-id))
+        (generation (id-generation logical-id)))
+    (if (= generation (aref (sm-generations sm) index))
+        (setf (aref (sm-physical-indices sm) index) new-physical-id)
+        nil))
+  )
+
+
+(defun slot-lookup (sm logical-id)
+  "Returns the physical index if the ID is still alive. Nil if not found or dead"
+  (declare (type logical-id logical-id))
+  (let ((index      (id-index logical-id))
+        (generation (id-generation logical-id)))
+    (if (= generation (aref (sm-generations sm) index))
+        (aref (sm-physical-indices sm) index)
+        nil)))
+
+(defun slot-reverse-lookup (sm physical-id)
+  "Returns the logical index of an physical one.
+No generation is checked, and we don't know if it is dead or alive."
+  (if (< physical-id (sm-active-count sm))
+      (the logical-id (aref (sm-logical-ids sm) physical-id))
+      +null-id+))
+
+
+(defun ensure-sm-capacity (sm)
+  (when (= (sm-first-free sm) +null-index+)
+    (let* ((old-cap  (length (sm-generations sm)))
+           (new-cap  (* old-cap 2))
+           (new-gens (make-array new-cap :element-type '(unsigned-byte 32) :initial-element 1))
+           (new-phys (make-array new-cap :element-type '(unsigned-byte 32) :initial-element 0))
+           (new-logi (make-array new-cap :element-type 'logical-id         :initial-element +null-id+))
+           )
+
+      ;; Setup the next part of the free list
+      (loop for i from (1- old-cap) below (1- new-cap)
+            do (setf (aref new-phys i) (1+ i)))
+
+      (replace new-gens (sm-generations      sm))
+      (replace new-phys (sm-physical-indices sm))
+      (replace new-logi (sm-logical-ids      sm))
+
+      ;; Mark end of slot map
+      (setf (aref new-phys (1- new-cap)) +null-index+)
+
+      (setf (sm-generations      sm) new-gens
+            (sm-physical-indices sm) new-phys
+            (sm-logical-ids      sm) new-logi
+
+            ;; First free item is where old array ends. (The previous +null-index+ marker)
+            (sm-first-free sm)       old-cap))
+    ))
+
+
+(defun reset-slot-map (sm)
+  "Wipes the slot map by reseting the count and free-list."
+  (setf (sm-active-count sm) 0)
+  (init-slot-map sm))
+
+
+---
+src/core/soa.lisp
+---
+(in-package #:vy.soa)
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun create-sym-name (format &rest symbols)
+    (let ((names (mapcar #'string symbols)))
+      (intern (apply #'format nil (string-upcase format) names)))))
+
+(defmacro define-soa (name &key prefix scalars arrays) 
+  (let* ((prefix-raw (if prefix 
+                         (create-sym-name "~A" prefix)
+                         (create-sym-name "~A" name)))
+         (prefix-str (create-sym-name "~A-" prefix-raw))
+
+         (struct-constructor (create-sym-name "make-~A"            name))
+         (create-fn          (create-sym-name "create-~A"          name))
+         
+         (swap-fn            (create-sym-name "~Aswap"             prefix-str))
+         (ensure-cap-fn      (create-sym-name "~Aensure-capacity"  prefix-str))
+
+         (count-accessor     (create-sym-name "~Acount"            prefix-str))
+         (capacity-accessor  (create-sym-name "~Acapacity"         prefix-str))
+
+         (with-macro-name    (create-sym-name "with-~A"             prefix-raw))
+         ;; (accessor-list (append
+                         ;; (list `(capacity ,capacity-accessor)
+                               ;; `(count ,count-accessor))
+                         ;; (loop for (s-name) in scalars
+                               ;; collect `(,s-name ,(create-sym-name "~A~A" prefix-str (symbol-name s-name))))
+                         ;; (loop for (a-name) in arrays
+                               ;; collect `(,a-name ,(create-sym-name "~A~A" prefix-str (symbol-name a-name))))
+                         ;; ))
+
+         
+         (scalar-accessors (loop for (s-name) in arrays
+                                collect (create-sym-name "~A~A" prefix-str s-name)))
+
+         (array-accessors (loop for (a-name) in arrays
+                                collect (create-sym-name "~A~A" prefix-str a-name)))
+
+
+         (export-symbols (append (list name struct-constructor create-fn swap-fn
+                                       ensure-cap-fn capacity-accessor with-macro-name)
+                                 scalar-accessors
+                                 array-accessors))
+         )
+         
+    `(progn 
+       ;; Define struct
+       (defstruct (,name (:conc-name ,prefix-str)) 
+         (capacity 0 :type non-negative-fixnum)
+         (count    0 :type non-negative-fixnum)
+         ,@(loop for (s-name s-type s-init) in scalars
+                 collect `(,s-name ,s-init :type ,s-type))
+         ,@(loop for (a-name a-type) in arrays
+                 collect `(,a-name nil :type (simple-array ,a-type (*)))))
+
+       ;; Create function
+       (defun ,create-fn (&optional (capacity 256)
+                                    ,@(loop for (s-name s-type s-init) in scalars 
+                                            collect (list s-name s-init)))
+         (,struct-constructor  
+          :capacity capacity
+          :count    0 
+          ;; Init scalars with keys and defaults
+          ,@(loop for (s-name s-type s-init) in scalars
+                  append (list (make-keyword s-name) 
+                               s-name))
+          ;; Allocate arrays
+          ,@(loop for (a-name a-type a-init) in arrays
+                  append (list (make-keyword a-name) 
+                               `(make-array capacity :element-type ',a-type :initial-element ,a-init)))))
+
+       ;; Resize
+       (defun ,ensure-cap-fn (ctx)
+         ;; This is to speed up compilation. Can change to dev mode only if it turns out to have real performance issues.
+         (declare (notinline replace))
+         
+         (let ((cap (,capacity-accessor ctx)))
+           (when (>= (,count-accessor ctx) cap)
+             (let* ((old-cap (if (<= cap 0) 16 cap))
+                    (new-cap (* old-cap 2))
+                    ,@(loop for (a-name a-type a-init) in arrays
+                            collect (list (create-sym-name "new-~A" a-name) 
+                                          `(make-array new-cap :element-type ',a-type :initial-element ,a-init))))
+
+               ;; Old to new arrays
+               ;; (replace )
+               ,@(loop for (a-name a-type a-init) in arrays
+                       for accessor = (create-sym-name "~A~A" prefix-str a-name)
+                       collect `(replace ,(create-sym-name "new-~A" a-name)
+                                         (,accessor ctx)))
+             
+               ;; Update with new capacity
+               (setf (,capacity-accessor ctx) new-cap)
+
+               ;; Update pointers
+               (setf 
+                ,@(loop for (a-name a-type a-init) in arrays
+                        for accessor = (create-sym-name "~A~A" prefix-str a-name)
+                        append `((,accessor ctx) ,(create-sym-name "new-~A" a-name)))
+                )
+             
+               ))))
+       
+       ;; Swap-fn
+       (defun ,swap-fn (ctx index)
+         (let ((last-idx (1- (,count-accessor ctx))))
+           ,@(loop for (a-name a-type a-init) in arrays
+                   for accessor = (create-sym-name "~A~A" prefix-str a-name)
+                   collect `(setf (aref (,accessor ctx) index)
+                                  (aref (,accessor ctx) last-idx)))
+           (decf (,count-accessor ctx))
+           ))
+
+       ;; With accessor
+       (defmacro ,with-macro-name (slots ctx-var &body body) 
+         (let ((bindings (loop for slot in slots
+                               for acc-sym = (intern (format nil "~A~A" ',prefix-str (symbol-name slot))
+                                                     (symbol-package ',name))
+                               collect `(,slot ,acc-sym))))
+           (list* 'with-accessors bindings ctx-var body)))
+
+       (export ',export-symbols)
+       
+       ',name
+       )))
+
+;; (define-soa widget-context2
+;; :scalars ((banana   fixnum 0)
+;; (free-list list nil))
+;; :arrays  ((xs       single-float 0.0)
+;; (colors   (unsigned-byte 32) 0)))
+
+
+
+---
+src/core/text-buffer.lisp
+---
+(in-package #:vy.component)
+
+(defclass text-buffer ()
+  ((text             :initform ""  :accessor text :initarg :text)
+   (cursor-pos       :initform 0   :accessor cursor-pos)
+   (selection-anchor :initform nil :accessor selection-anchor)
+   ))
+
+(defun insert-char (buf char)
+  "Inserts a character at the cursor position and advances the cursor."
+  ;; TODO: If there is an active selection, delete it first.
+  (with-accessors ((s text)
+                   (c cursor-pos )) buf
+    (setf (text buf) (concatenate 'string (subseq s 0 c) (string char) (subseq s c)))
+
+    ;; (log:info "Got str ~A" s)
+    (incf (cursor-pos buf))))
+
+(defun delete-backward (buf)
+  "Backspace: Deletes the character immediately before the cursor"
+  ;; TODO: If there is an active selection, delete it first.
+  (with-accessors ((s text)
+                   (c cursor-pos)) buf
+    (when (> c 0)
+      (setf (text buf) (concatenate 'string (subseq s 0 (1- c)) (subseq s c)))
+      (decf (cursor-pos buf)))))
+
+(defun delete-forward (buf)
+  "Delete: Deletes the character immediately after the cursor"
+  ;; TODO: If there is an active selection, delete it first.
+  (with-accessors ((s text)
+                   (c cursor-pos)) buf
+    (when (< c (length s))
+      (setf (text buf) (concatenate 'string (subseq s 0 c) (subseq s (1+ c))))
+      )))
+
+(defun move-cursor (buf delta &key select)
+  "Moves the cursor by delta (e.g., -1 for left, 1 for right)."
+  (let* ((current (cursor-pos buf))
+         (new-pos (+ current delta))
+         (len     (length (text buf)))
+         (clamped (max 0 (min new-pos len))))
+
+    ;; Handles selection logic
+    (if select
+        (unless (selection-anchor buf)
+          (setf (selection-anchor buf) current))
+        (setf (selection-anchor buf) nil))
+
+    (setf (cursor-pos buf) clamped)
+    ))
+
+(defun clear-selection (buf)
+  (setf (selection-anchor buf) nil))
+
+
+---
+src/core/util.lisp
+---
+(in-package #:vy.utils)
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  ;; Puttin types here until I have a better place for them
+  
+  ;; === Types ===
+
+  (deftype logical-id   () '(unsigned-byte 48))
+  (deftype physical-id  () 'fixnum)
+  (deftype layout-mask  () '(unsigned-byte 16))
+  (deftype state-mask   () '(unsigned-byte  8))
+
+  ;; === Constant ===
+
+  ;; Monospace font ratio
+  (defparameter *monospace-ratio* 0.5)
+
+  ;; Null
+  
+  ;; The maximum 24-bit integer acts as our "Null Pointer"
+  (declaim (type physical-id +null-id+)
+           (type logical-id +null-index+))
+  (defconstant +null-index+ #xFFFFFF)
+  (defconstant +null-id+  #xFFFFFFFF)
+
+
+  ;; Byte offsets
+  (define-constant +dir-byte+     (byte 3 0) :test 'equal)
+  (define-constant +justify-byte+ (byte 3 3) :test 'equal)
+  (define-constant +align-byte+   (byte 3 6) :test 'equal)
+  (define-constant +size-byte+    (byte 3 9) :test 'equal)
+
+
+
+  (declaim (type (unsigned-byte 3) 
+                 +dir-absolute+  +dir-row+      +dir-col+
+                 +justify-start+ +justify-end+  +justify-evenly+ +justify-between+
+                 +align-start+   +align-center+ +align-end+      +align-stretch+
+                 +size-fixed-w+  +size-fixed-h+ +size-fixed-both+))
+  
+  ;; Direction
+  (defconstant +dir-absolute+    1)
+  (defconstant +dir-row+         2)
+  (defconstant +dir-col+         3)
+  
+  ;; Justify
+  (defconstant +justify-start+   1)
+  (defconstant +justify-center+  2)
+  (defconstant +justify-end+     3)
+  (defconstant +justify-evenly+  4)
+  (defconstant +justify-between+ 5)
+
+  ;; Align
+  (defconstant +align-start+     1)
+  (defconstant +align-center+    2)
+  (defconstant +align-end+       3)
+  (defconstant +align-stretch+   4)
+
+  ;; Sizing
+  (defconstant +size-fit+        0)
+  (defconstant +size-fixed-w+    1)
+  (defconstant +size-fixed-h+    2)
+  (defconstant +size-fixed-both+   (logior +size-fixed-w+ +size-fixed-h+))
+
+  ;; Widget states
+  (defconstant +state-hover+   #b0001)
+  (defconstant +state-pressed+ #b0010)
+  (defconstant +state-focused+ #b0100)
+  (defconstant +state-active+  #b1000)
+
+
+  ;; === Utils ===
+
+  (declaim (inline make-layout-mask))
+  (defun make-layout-mask (dir justify align &optional (size +size-fit+))
+    "Packs the layout enums into a fresh 16-bit integer."
+    (let ((mask 0))
+      (setf mask (dpb dir      +dir-byte+     mask))
+      (setf mask (dpb justify  +justify-byte+ mask))
+      (setf mask (dpb align    +align-byte+   mask))
+      (setf mask (dpb size     +size-byte+    mask))))
+
+  (defun unpack-layout-mask (value)
+    "Unpacks the bit mask into (VALUES DIR JUSTIFY ALIGN SIZE)"
+    (values (ldb +dir-byte+     value)
+            (ldb +justify-byte+ value)
+            (ldb +align-byte+   value)
+            (ldb +size-byte+    value)))
+  
+  (declaim (inline null-id-p  null-index-p
+                   valid-id-p valid-index-p))
+  
+  (defun null-id-p (id)
+    "Returns T if the ID is the null sentinel."
+    (= id +null-id+))
+
+  (defun null-index-p (id)
+    "Returns T if the index is the null sentinel."
+    (= id +null-index+))
+
+  (defun valid-id-p (id)
+    "Returns the ID itself if valid, or NIL if it is the null sentinel."
+    (when (and id (/= id +null-id+)) id))
+
+  (defun valid-index-p (index)
+    "Returns the index itself if valid, or NIL if it is the null sentinel."
+    (when (and index (/= index +null-index+)) index))
+
+  (defun create-sym-name (format &rest symbols)
+    (let ((names (mapcar #'string symbols)))
+      (intern (apply #'format nil (string-upcase format) names))))
+  )
+
+
+;; === Stopwatch ===
+
+(defparameter *stopwatch-enabled* nil)
+
+(defmacro with-stopwatch (name &body body)
+  (with-gensyms (start end)
+    `(if *stopwatch-enabled* 
+         (let ((,start (get-internal-real-time)))
+           (multiple-value-prog1 (progn ,@body)
+             (let* ((,end (get-internal-real-time))
+                    (ms (* 1000.0 (/ (float (- ,end ,start)) internal-time-units-per-second))))
+               (log:info "~A took ~,2F ms" ,name ms))))
+         (multiple-value-prog1 (progn ,@body)))))
+
+
+
+---
+src/core/widget-context.lisp
+---
+(in-package #:vy.widget-context)
+
+;; Use defvar in the release later. Maybe...
+(defvar *widget-context* nil)
+
+(define-soa widget-context
+  :prefix wc
+  :scalars (;; The Widget ID generator
+            (id-map slot-map (make-initialized-slot-map))
+            ;; Top of the tree
+            (root-id logical-id 0))
+
+  :arrays (;; Core Identity
+           (types   keyword    :standard)
+           (states  state-mask 0)
+           (dirty-p boolean    t)
+
+           ;; Topology (widget graph)
+           (parent-ids       logical-id +null-id+)
+           (first-child-ids  logical-id +null-id+)
+           (last-child-ids   logical-id +null-id+)
+           (next-sibling-ids logical-id +null-id+)
+           (prev-sibling-ids logical-id +null-id+)
+
+           ;; Geometry
+           (xs single-float 0.0)
+           (ys single-float 0.0)
+           (ws single-float 0.0)
+           (hs single-float 0.0)
+
+           ;; Relative positions
+           (rel-xs single-float 0.0)
+           (rel-ys single-float 0.0)
+
+           ;; Clip
+           (clip-xs single-float 0.0)
+           (clip-ys single-float 0.0)
+           (clip-ws single-float 0.0)
+           (clip-hs single-float 0.0)
+
+           ;; Scroll
+           (scroll-xs single-float 0.0)
+           (scroll-ys single-float 0.0)
+
+           ;; Content
+           (content-ws single-float 0.0)
+           (content-hs single-float 0.0)
+
+           ;; Pad
+           (pad-ls single-float 0.0)
+           (pad-rs single-float 0.0)
+           (pad-ts single-float 0.0)
+           (pad-bs single-float 0.0)
+
+           ;; Layout
+           (req-ws        single-float 0.0)
+           (req-hs        single-float 0.0)
+           (gaps          single-float 0.0)
+           (flex-grows    single-float 0.0)
+           (layout-masks  layout-mask    0)
+
+           ;; Render Link
+           (first-primitive-ids logical-id +null-id+)
+           (primitive-refs      list       nil)
+
+           ;; UI Link
+           (component-ids       logical-id +null-id+)
+
+           ;; Meta data
+           (metadata            t          nil)
+           ))
+
+
+;; === Properties ===
+
+(defmacro with-widget (logical-id &body body)
+  "Exposes widget SoA fields as local variables prefixed with %.
+   Any (setf %w 10.0) compiles to (setf (aref ws idx) 10.0)"
+  `(with-wc (id-map types count
+                    xs ys ws hs
+                    req-xs req-ys req-ws req-hs
+                    clip-xs clip-ys clip-ws clip-hs
+                    gaps layout-masks flex-grows
+                    pad-ts pad-bs pad-rs pad-ls
+                    primitive-refs first-primitive-ids
+                    dirty-p metadata states
+                    component-ids
+                    parent-ids
+                    first-child-ids last-child-ids
+                    next-sibling-ids prev-sibling-ids
+                    )
+       *widget-context*
+     (let ((%idx (slot-lookup id-map ,logical-id)))
+       (when %idx
+         (symbol-macrolet ((%type                (aref types               %idx))
+                           (%x                   (aref xs                  %idx))
+                           (%y                   (aref ys                  %idx))
+                           (%w                   (aref ws                  %idx))
+                           (%h                   (aref hs                  %idx))
+                           (%req-x               (aref req-xs              %idx))
+                           (%req-y               (aref req-ys              %idx))
+                           (%req-w               (aref req-ws              %idx))
+                           (%req-h               (aref req-hs              %idx))
+                           (%clip-x              (aref clip-xs             %idx))
+                           (%clip-y              (aref clip-ys             %idx))
+                           (%clip-w              (aref clip-ws             %idx))
+                           (%clip-h              (aref clip-hs             %idx))
+                           (%gap                 (aref gaps                %idx))
+                           (%layout-mask         (aref layout-masks        %idx))
+                           (%flex-grow           (aref flex-grows          %idx))
+                           (%primitive-ref       (aref primitive-refs      %idx))
+                           (%first-primitive-id  (aref first-primitive-ids %idx))
+                           (%dirty               (aref dirty-p             %idx))
+                           (%metadata            (aref metadata            %idx))
+                           (%state               (aref states              %idx))
+                           (%component-id        (aref component-ids       %idx))
+                           (%parent-id           (aref parent-ids          %idx))
+                           (%first-child-id      (aref first-child-ids     %idx))
+                           (%last-child-id       (aref last-child-ids      %idx))
+                           (%next-sibling-id     (aref next-sibling-ids    %idx))
+                           (%prev-sibling-id     (aref prev-sibling-ids    %idx))
+                           (%pad-t               (aref pad-ts              %idx))
+                           (%pad-b               (aref pad-bs              %idx))
+                           (%pad-r               (aref pad-rs              %idx))
+                           (%pad-l               (aref pad-ls              %idx)))
+
+           (macrolet (;; State handling
+                      (add-state    (flag) `(setf %state (logior   %state ,flag)))
+                      (remove-state (flag) `(setf %state (logandc2 %state ,flag)))
+                      (toggle-state (flag) `(setf %state (logxor   %state ,flag)))
+                      (has-state-p  (flag) `(not (zerop  (logand   %state ,flag))))
+
+                      ;; Layout handling
+                      (set-direction (dir)     `(setf %layout-mask (dpb ,dir     +dir-byte+     %layout-mask)))
+                      (set-justify   (justify) `(setf %layout-mask (dpb ,justify +justify-byte+ %layout-mask)))
+                      (set-align     (align)   `(setf %layout-mask (dpb ,align   +align-byte+   %layout-mask)))
+
+                      ;; Size handling
+                      (add-size-flag    (flag) `(setf %layout-mask (dpb (logior   (ldb +size-byte+ %layout-mask) ,flag) +size-byte+ %layout-mask)))
+                      (remove-size-flag (flag) `(setf %layout-mask (dpb (logandc2 (ldb +size-byte+ %layout-mask) ,flag) +size-byte+ %layout-mask)))
+                      (has-size-flag-p  (flag) `(not (zerop (logand (ldb +size-byte+ %mask) ,flag))))
+
+                      ;; Padding
+                      (set-padding (&rest args) 
+                        "Takes 1, 2 or 4 args."
+                        (case (length args) 
+                          (1 (let ((val (first args))) 
+                               `(setf %pad-t ,val
+                                      %pad-b ,val
+                                      %pad-r ,val
+                                      %pad-l ,val)))
+                          (2 (let ((v (first  args))
+                                   (h (second args)))
+                               `(setf %pad-t ,v
+                                      %pad-b ,v
+                                      %pad-r ,h
+                                      %pad-l ,h)))
+                          (4 `(setf %pad-t ,(first  args)
+                                    %pad-b ,(second args)
+                                    %pad-r ,(third  args)
+                                    %pad-l ,(fourth args)))
+                          (otherwise 
+                           (error "set-padding requires exactly 1, 2 or 4 arguments"))
+                          ))
+                      )
+
+             ,@body)))
+       )))
+
+;; === Implementation ===
+
+
+(defun allocate-widget (&key (parent       +null-id+)
+                             (component-id +null-id+)
+                             (type         :none))
+  "Allocates a widget and returns its stable Logical ID."
+  (wc-ensure-capacity *widget-context*)
+
+  (with-wc (count id-map)
+      *widget-context*
+    (let ((p-idx count))
+      ;; Claim the slot
+      (incf count)
+
+      (let ((lid (slot-allocate id-map p-idx)))
+
+        (with-widget lid
+
+          ;; Initialize topology to "empty" state
+          (setf %type  type)
+          (setf %state 0)
+
+          ;; Setup relations
+          (setf %parent-id           +null-id+)
+          (setf %first-child-id      +null-id+)
+          (setf %last-child-id       +null-id+)
+          (setf %next-sibling-id     +null-id+)
+          (setf %prev-sibling-id     +null-id+)
+          (setf %first-primitive-id  +null-id+)
+
+          ;; Attach to parent if requested
+          (when (not (null-id-p parent))
+            (widget-add-child parent lid))
+
+          ;; Consider moving this into the allocate widget.
+          (setf %component-id component-id)
+
+          lid)))))
+
+
+(defun widget-add-child (parent-lid child-lid)
+  "Appends a child to a parent's UI tree"
+  (with-wc (id-map parent-ids first-child-ids next-sibling-ids prev-sibling-ids last-child-ids)
+      *widget-context*
+    (let ((p-idx (slot-lookup id-map parent-lid))
+          (c-idx (slot-lookup id-map child-lid)))
+      (when (and p-idx c-idx)
+        ;; The child should point to the parent
+        (setf (aref parent-ids c-idx) parent-lid)
+
+        ;; Check if the parent already has children
+        (let ((last-child-lid (aref last-child-ids p-idx)))
+          (if (= last-child-lid +null-id+)
+              ;; Parent is empty, child becomes first child
+              (setf (aref first-child-ids p-idx) child-lid
+                    (aref last-child-ids  p-idx) child-lid)
+              ;; Parent already has children, find the last sibling and append
+              (let ((old-tail-idx (slot-lookup id-map last-child-lid)))
+                ;; Link old tail with the new child
+                (setf (aref next-sibling-ids old-tail-idx) child-lid)
+
+                ;; Link the new child back to new old tail
+                (setf (aref prev-sibling-ids c-idx) last-child-lid)
+
+                ;; Update the widget tail
+                (setf (aref last-child-ids p-idx) child-lid)
+                )))
+        ))))
+
+(defun widget-remove (lid)
+  "Remove widget from tree"
+  (with-wc (id-map count parent-ids first-child-ids next-sibling-ids prev-sibling-ids last-child-ids
+                   first-primitive-ids)
+      *widget-context*
+    (let* ((idx             (slot-lookup id-map       lid))
+           (parent-lid      (aref parent-ids          idx))
+           (first-child-lid (aref first-child-ids     idx))
+           (next-sib-lid    (aref next-sibling-ids    idx))
+           (prev-sib-lid    (aref prev-sibling-ids    idx))
+           (first-prim-id   (aref first-primitive-ids idx))
+           )
+
+      (loop for cur-lid = first-child-lid then next-lid
+            while (/= cur-lid +null-id+)
+
+            for cur-idx  = (slot-lookup id-map cur-lid)
+            for next-lid = (aref next-sibling-ids cur-idx)
+            do (widget-remove cur-lid)
+            )
+
+      ;; If any sibling is live, we tie them together
+      (let* ((has-next (/= next-sib-lid +null-id+))
+             (has-prev (/= prev-sib-lid +null-id+))
+             (n-pid (when has-next (slot-lookup id-map next-sib-lid)))
+             (p-pid (when has-prev (slot-lookup id-map prev-sib-lid)))
+             )
+
+        (if n-pid
+            (setf (aref prev-sibling-ids n-pid) prev-sib-lid)
+            (when (/= parent-lid +null-id+)
+              (setf (aref last-child-ids (slot-lookup id-map parent-lid)) prev-sib-lid)))
+
+        (if p-pid
+            (setf (aref next-sibling-ids p-pid) next-sib-lid)
+            (when (/= parent-lid +null-id+)
+              (setf (aref first-child-ids (slot-lookup id-map parent-lid)) next-sib-lid)))
+        )
+
+      ;; Engine Sync
+      (when (/= first-prim-id +null-id+)
+        ;; Remove primites attached to widget
+        (deallocate-primitive first-prim-id))
+
+      ;; Free up the slot and run the swaps
+      (let ((physical-idx-to-swap (slot-remove-and-swap id-map lid)))
+        (wc-swap *widget-context* physical-idx-to-swap))
+      )))
+
+
+
+
+(defun sync-widgets-to-renderer ()
+  (with-wc (count types xs ys ws hs first-primitive-ids dirty-p
+                  clip-xs clip-ys clip-ws clip-hs
+                  primitive-refs metadata)
+      *widget-context*
+    (dotimes (idx count)
+      (when (aref dirty-p idx)
+        (let ((type (aref types idx))
+              (x (aref xs idx))
+              (y (aref ys idx))
+              (w (aref ws idx))
+              (h (aref hs idx))
+              (cx (aref clip-xs idx))
+              (cy (aref clip-ys idx))
+              (cw (aref clip-ws idx))
+              (ch (aref clip-hs idx))
+              (meta (aref metadata       idx))
+              (refs (aref primitive-refs idx))
+              )
+
+          ;; Give widget a chance to update primitives
+          (when-let ((sync-cb (get-widget-callback type :sync)))
+            (funcall sync-cb idx x y w h refs meta))
+
+          (sync-primitive (aref first-primitive-ids idx)
+                          x y w h
+                          cx cy cw ch
+                          meta)
+          (setf (aref dirty-p idx) nil))))))
+
+
+
+(defmacro do-children ((child-id c-idx p-idx) &body body)
+  "Iterates over all children of a parent."
+  `(with-wc (id-map first-child-ids next-sibling-ids)
+       *widget-context*
+     (loop for ,child-id = (aref first-child-ids ,p-idx)
+           then (aref next-sibling-ids (slot-lookup id-map ,child-id))
+           while (not (null-id-p ,child-id))
+
+           for ,c-idx = (slot-lookup id-map ,child-id)
+           do (progn ,@body)
+           )
+     ))
+
+(defmacro do-children-reverse ((child-id c-idx p-idx) &body body)
+  "Iterates over all children of a parent."
+  `(with-wc (id-map last-child-ids prev-sibling-ids)
+       *widget-context*
+     (loop for ,child-id = (aref last-child-ids ,p-idx)
+           then (aref prev-sibling-ids (slot-lookup id-map ,child-id))
+           while (not (null-id-p ,child-id))
+
+           for ,c-idx = (slot-lookup id-map ,child-id)
+           do (progn ,@body)
+           )
+     ))
+
+
+(defun point-in-rect (mx my x y w h)
+  (declare (type single-float mx my x y w h))
+  (and (>= mx x)
+       (<= mx (+ x w))
+       (>= my y)
+       (<= my (+ y h))))
+
+(defun hit-test-tree (node-id mx my)
+  "Find widget under the cursor in reverse order"
+  (declare (type logical-id node-id)
+           (type single-float mx my))
+
+
+  (with-wc (id-map states dirty-p clip-xs clip-ys clip-ws clip-hs) *widget-context*
+    (let ((p-idx (slot-lookup id-map node-id)))
+
+      ;; (log:info "Check widget before ~A ~A" p-idx node-id)
+
+      (when (null p-idx) (return-from hit-test-tree +null-id+))
+
+
+      (let* ((child-consumed nil)
+             (x (aref clip-xs p-idx))
+             (y (aref clip-ys p-idx))
+             (w (aref clip-ws p-idx))
+             (h (aref clip-hs p-idx))
+             (inside-p (and (> w 0.0f0)
+                            (> h 0.0f0)
+                            (point-in-rect mx my x y w h))))
+
+        ;; (log:info "Check widget ~A ~A" x y)
+
+        ;; Only check children if the mouse is inside the parents boundaries
+        (when inside-p
+          (do-children-reverse (c-lid c-idx p-idx)
+            (unless child-consumed
+              (setf child-consumed (hit-test-tree c-lid mx my)))))
+
+        (when inside-p
+          ;; (log:info "Got hit! ~A" node-id)
+          (or child-consumed node-id))))))
+
+(defun scroll-widget (lid dy)
+  (with-wc (id-map scroll-ys hs content-hs)
+      *widget-context*
+    (let* ((idx (slot-lookup id-map lid))
+
+           ;; Physical and Virtual Heights
+           (viewport-h (aref hs         idx))
+           (virtual-h  (aref content-hs idx))
+
+           (max-scroll (max 0.0 (- virtual-h viewport-h)))
+
+           (current-scroll (aref scroll-ys idx))
+           (new-scroll (- current-scroll (* dy 20.0)))
+
+           (clamped-scroll (max 0.0 (min new-scroll max-scroll)))
+           )
+
+      (setf (aref scroll-ys idx) clamped-scroll)
+      ))
+  )
+
+(defun reset-widget-context (&optional (ctx *widget-context*))
+  (setf (wc-count ctx) 0)
+  (vy.slot-map:reset-slot-map (wc-id-map ctx)))
+
+(defun reverse-lookup (idx &optional (ctx *widget-context*))
+  (slot-reverse-lookup (wc-id-map ctx) idx))
+
+
+---
+src/core/widget-registry.lisp
+---
+(in-package #:vy.widget-context)
+
+;; Known events: (:sync)
+
+(defvar *widget-callbacks* (make-hash-table :test 'eq))
+
+;; (idx x y w h refs meta)
+(defun register-widget-callback (type event callback)
+  "Registers a lambda for specific widget type and event (e.g., :toggle :sync)
+Expected lambda params: (idx x y w h refs meta) "
+  (let ((type-map (or (gethash type *widget-callbacks*)
+                      (setf (gethash type *widget-callbacks*) 
+                            (make-hash-table :test 'eq)))))
+    
+    (setf (gethash event type-map) callback)))
+
+(defun get-widget-callback (type event)
+  "Returns the callback or Nil if none is registered."
+  (let ((type-map (gethash type *widget-callbacks*)))
+    (when type-map
+      (gethash event type-map))))
+
+
+---
+src/core/window-root.lisp
+---
+(in-package #:vy.component)
+
+(defcomponent window-root (vy-container) ())
+
+(defmethod build ((comp window-root) parent-widget)
+  ;; (declare (ignore parent-widget))
+  (assert (null-id-p parent-widget) ()
+          "Window root widget should be +null-id+")
+
+  (setf (root-widget comp)
+        (create-container-widget (width comp)
+                                 (height comp)
+                                 :parent +null-id+
+                                 :component-id (component-id comp)))
+  (root-widget comp))
+
+
+---
+src/core/window.lisp
+---
+(in-package #:vy.engine)
+
+(defclass vy-window (glfw:window)
+  ((ui-needs-redraw :initform t     :accessor ui-needs-redraw)
+   (mouse-x         :initform 0.0f0 :accessor mouse-x)
+   (mouse-y         :initform 0.0f0 :accessor mouse-y)
+   (mouse-down-p    :initform nil   :accessor mouse-down-p)
+   (mouse-scroll-x  :initform 0.0f0 :accessor mouse-scroll-x)
+   (mouse-scroll-y  :initform 0.0f0 :accessor mouse-scroll-y)
+   (key-events      :initform nil   :accessor key-events)
+   ))
+
+;; === GLFW Events ===
+
+(defmethod glfw:mouse-entered ((window vy-window) entered)
+  ;; Mouse is leaving
+  (when (null entered)
+    (setf (mouse-x window) -1.0f0
+          (mouse-y window) -1.0f0))
+  (setf (ui-needs-redraw window) t))
+
+
+(defmethod glfw:mouse-moved ((window vy-window) xpos ypos)
+  (setf (mouse-x window) (coerce xpos 'single-float)
+        (mouse-y window) (coerce ypos 'single-float))
+
+  (setf (ui-needs-redraw window) t))
+
+(defmethod glfw:mouse-button-changed ((window vy-window) button action modifiers)
+  (when (eq button :left)
+    (setf (mouse-down-p window) (eq action :press)))
+
+  (setf (ui-needs-redraw window) t))
+
+(defmethod glfw:mouse-scrolled ((window vy-window) x-offset y-offset)
+  (incf (mouse-scroll-x window) (coerce x-offset 'single-float))
+  (incf (mouse-scroll-y window) (coerce y-offset 'single-float))
+  (setf (ui-needs-redraw window) t))
+
+(defmethod glfw:key-changed ((window vy-window) key scancode action modifiers)
+  (when (or (eq action :press)
+            (eq action :repeat))
+    (push (list key modifiers) (key-events window)))
+  (setf (ui-needs-redraw window) t))
+
+(defmethod glfw:window-resized ((window vy-window) width height)
+  ;; (log:info "Window resize: ~Ax~A" width height)
+  (setf (ui-needs-redraw window) t))
+
+
+---
