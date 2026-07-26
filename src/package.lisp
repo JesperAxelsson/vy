@@ -379,6 +379,9 @@
         #:vy.payloads)
   (:export #:*component-registry*
            #:component-registry
+           #:*state-cache*
+           #:snapshot-state
+           #:hydrate-state
            #:lookup-component
            #:handle-ui-event
            #:mark-dirty

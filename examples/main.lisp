@@ -10,6 +10,7 @@
                     :height 100.0)
                 (text-input)
                 (toggle-switch)
+                (toggle-switch)
                 (button (:width  160.0 :height 60.0)
                   (label (:text "Press the 107")))
 

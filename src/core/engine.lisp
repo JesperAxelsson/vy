@@ -308,6 +308,10 @@
 (defun load-app (engine app-builder-fn)
   "Loads view from function"
 
+  (clrhash *state-cache*)
+  (when-let ((old-app (engine-root-component engine)))
+    (snapshot-state old-app))
+
   ;; Wipe the DOD memory
   (vy.render-context:reset-render-context *render-context*)
   (vy.widget-context:reset-widget-context *widget-context*)
@@ -317,6 +321,7 @@
         (engine-focus engine) +null-id+)
 
   (let ((app (funcall app-builder-fn)))
+    (hydrate-state app)
     (build app +null-id+)
 
     (setf (engine-root-component engine) app)

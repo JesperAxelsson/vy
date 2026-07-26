@@ -2,4 +2,4 @@
 
 (in-package #:vy.examples)
 
-(start-app)
+(start-app t)

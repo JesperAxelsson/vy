@@ -1,13 +1,20 @@
 (in-package #:vy.component)
 
+
+;; === The State Cache ===
+(defvar *state-cache* (make-hash-table :test 'equal)
+  "Stores ephemeral component state during hot-reloads, keyed by component path.")
+
 ;; === Component Macro ===
 (defmacro defcomponent (name superclasses slots &rest options)
   "Defines a CLOS class and a matching DSL marco for UI construction."
-  (let* ((local-keys (loop for  slot in slots
+  (let* ((slot-names (loop for slot in slots
+                           collect (if (listp slot) (car slot) slot)))
+         (local-keys (loop for  slot in slots
                            for  initarg = (getf (cdr slot) :initarg)
                            when initarg
                            collect (intern (symbol-name initarg))))
-         (base-keys '(width height))
+         (base-keys '(key width height))
          (all-keys  (remove-duplicates (append base-keys local-keys))))
     `(progn
        ;; Define the actual Fat Component class
@@ -23,6 +30,28 @@
              `(make-instance ',',name ,@initargs :children (list ,@children))
              `(make-instance ',',name ,@initargs)))
 
+       (defmethod snapshot-state ((comp ,name))
+         (let ((state-plist nil))
+           ,@(loop for s in slot-names
+                   for kw = (make-keyword s)
+                   collect `(when (slot-boundp comp ',s)
+                              (setf (getf state-plist ,kw) (slot-value comp ',s))))
+           (setf (gethash (component-path comp) *state-cache*) state-plist))
+         (when (next-method-p)
+           (call-next-method)))
+
+       (defmethod hydrate-state ((comp ,name))
+         (multiple-value-bind (saved exists) (gethash (component-path comp) *state-cache*)
+           (when exists
+             ,@(loop for s in slot-names
+                     for kw = (make-keyword s)
+                     collect `(let ((val (getf saved ,kw :vy-unbound)))
+                                (unless (eq ,kw :vy-unboud)
+                                  (setf (slot-value comp ',s) val))))))
+
+         (when (next-method-p)
+           (call-next-method)))
+
        (export ',name)
        )))
 
@@ -36,6 +65,8 @@
 
 (defclass vy-component ()
   ((id           :initform (generate-id) :accessor component-id)
+   (key          :initform nil           :accessor component-key :initarg :key)
+   (path         :initform ""            :accessor component-path)
    (root-widget  :initform +null-id+     :accessor root-widget)
    (parent       :initform nil           :accessor parent)
 
@@ -61,9 +92,14 @@
 
 ;; === Generics ===
 
-(defgeneric mount (component parent-comp)
+(defgeneric mount (component parent-comp &optional index-in-parent)
   (:documentation "Recursively mount a component"))
 
+(defgeneric snapshot-state (component)
+  (:documentation "Save ephemerial state to *state-cache* keyed by component-path"))
+
+(defgeneric hydrate-state (component)
+  (:documentation "Restore ephemerial state to *state-cache* keyed by component-path"))
 
 (defgeneric build (component parent-widget)
   (:documentation "Recursively build a component"))
@@ -90,19 +126,40 @@ return nil to continue  propagation"))
 
 ;; === Base implementation ===
 
-(defmethod mount ((comp vy-component) parent-comp)
+(defmethod mount ((comp vy-component) parent-comp &optional (index-in-parent 0))
   ;; (log:info "Mounting: ~A" comp)
   (setf (parent comp) parent-comp)
+
+  ;; Generate the structural path!
+  (let ((parent-path (if parent-comp (component-path parent-comp) "root"))
+        (local-id    (or (component-key comp)
+                         (format nil "~A:~D" (class-name (class-of comp)) index-in-parent))))
+    (setf (component-path comp) (format nil "~A/~A" parent-path local-id)))
+
   comp)
 
-(defmethod mount ((comp vy-container) parent-comp)
+(defmethod mount ((comp vy-container) parent-comp &optional (index-in-parent 0))
+  (declare (ignore index-in-parent))
   (call-next-method)
   ;; (log:info "Mounting children: ~A" comp)
 
   (loop for child in (children comp)
-        do (mount child comp))
+        for i from 0
+        do (mount child comp i))
 
   comp)
+
+(defmethod snapshot-state ((comp vy-component)) nil)
+(defmethod hydrate-state ((comp vy-component)) nil)
+
+(defmethod snapshot-state ((comp vy-container))
+  (loop for child in (children comp)
+        do (snapshot-state child)))
+
+(defmethod hydrate-state ((comp vy-container))
+  (loop for child in (children comp)
+        do (hydrate-state child)))
+
 
 (defmethod build :after ((comp vy-container) parent-widget)
   (declare (ignore parent-widget))
