@@ -1,8 +1,8 @@
 (in-package #:vy.widget)
 
 (defun create-solid-widget (x y w h color
-                            &key parent 
-                                 (component-id +null-id+)
+                            &key (parent       *parent-widget*) 
+                                 (component-id *current-component-id*)
                                  (gap 10.0)
                                  (flex-grow 0.0)
                                  (direction +dir-absolute+)

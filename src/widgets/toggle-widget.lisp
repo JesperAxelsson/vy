@@ -2,8 +2,8 @@
 
 
 (defun create-toggle-widget (w h bg-color knob-color
-                             &key (parent +null-id+)
-                                  (component-id +null-id+))
+                             &key (parent       *parent-widget*)
+                                  (component-id *current-component-id*))
   (let* ((w-id  (allocate-widget :parent parent 
                                  :component-id component-id
                                  :type :toggle))

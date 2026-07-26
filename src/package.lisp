@@ -37,9 +37,62 @@
 ;; - Virtual Lists: Enabled by our zero-allocation Commit Phase architecture.
 ;; - Multi-line editing: Expanding the current text buffer beyond single-line inputs.
 ;; - Granular Reactivity: Automating state updates to replace manual `mark-dirty` calls.
+;; ==============================================================================
+;; TODO Phase 2.1: DSL & Reactivity Overhaul 
+;; ==============================================================================
+;; We are moving away from imperative manual wiring toward a fully declarative,
+;; reactive DSL. The following architectural shifts are required:
+;;
+;; 1. The Declarative Render Tree (Eliminate Manual Wiring)
+;;    - Refactor `build` methods to return declarative DSL macro trees rather
+;;      than imperatively calling `make-instance`, `mount`, and `build` on children.
+;;    - The framework core must handle logical mounting and physical widget
+;;      allocation behind the scenes based on the DSL output.
+;;
+;; 2. Automated DOD Syncing (Enforce the Strict Firewall)
+;;    - Eliminate manual `sync` methods for standard components.
+;;    - Expand the `defcomponent` macro to track CLOS-to-Widget property bindings.
+;;    - The framework will automatically bridge dirty CLOS state to the correct
+;;      Widget API (e.g., `sync-container-widget`), guaranteeing zero direct
+;;      DOD memory manipulation from the CLOS layer.
+;;
+;; 3. Derived State & Direct Bindings (Eliminate State Boilerplate)
+;;    - Implement reactive references or computed properties.
+;;    - Parent components should not need dummy variables (like `bg-is-blue`)
+;;      just to pass state between children.
+;;    - The DSL must support binding expressions directly to child state or
+;;      events (e.g., passing a state-mutating callback directly in the template).
+;; ==============================================================================
+
+;; The Logical Roadmap (Order of Operations)
+
+;; To get to that clean, declarative state, here is the exact order you should build things:
+;; Step 1: The Declarative DSL (The Foundation)
+
+;; You need to overhaul defcomponent and the build pipeline.
+
+;; Goal: A component's build method should return a nested tree of component definitions, rather than manually allocating physical widgets.
+
+;; Why it's first: This dictates how developers write UI. You cannot build data-binding or reactivity until you know exactly what the syntax looks like. The engine needs to take this logical tree and automatically map it to the widget-context.
+
+;; Step 2: Automated DOD Syncing (The Bridge)
+
+;; Once the logical tree builds itself, you need to automate the data flow across the firewall.
+
+;; Goal: The framework should automatically sync standard properties (width, height, color) from the CLOS component to the DOD Widget API.
+
+;; Why it's second: If the DSL generates a tree, but you still have to write manual sync methods for every component to push pixels to Cairo, the DSL is useless. The engine must handle the data push.
+
+;; Step 3: Reactivity & Event Routing (The Engine)
+
+;; With a clean DSL and an automatic bridge to the DOD layer, you can finally tackle state.
+
+;; Goal: Implement the hybrid MOP to auto-trigger mark-dirty, and finalize how events (like :on-change) bubble up or trigger closures.
+
+;; Why it's last: At this point, triggering a state change just works. The MOP flags it dirty, the DSL structure is already evaluated, and the automated sync pushes the new color to the GPU.
 ;;
 ;; ==============================================================================
-;; TODO Phase 3:
+;; TODO Phase 3, nice to haves:
 ;; ==============================================================================
 ;; - Theming & Styling
 ;; - Animations & transitions
@@ -225,6 +278,8 @@
 (uiop:define-package #:vy.widget-context
   (:use #:cl #:alexandria #:trivia #:vy.slot-map #:vy.soa #:vy.utils #:vy.render-context)
   (:export #:*widget-context*
+           #:*parent-widget*
+           #:*current-component-id*
            #:create-widget-context
            #:allocate-widget
            #:widget-remove

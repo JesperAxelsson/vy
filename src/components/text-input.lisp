@@ -20,15 +20,12 @@
   (mark-dirty comp))
 
 
-(defmethod build ((comp text-input) parent-widget)
+(defmethod build ((comp text-input))
   "Allocates the widget and the text primitive to draw the buffer."
-  (let ((wid (create-text-input-widget :parent       parent-widget
-                                       :component-id (component-id comp)
+  (let ((wid (create-text-input-widget :text-color   (color comp)
                                        ;; :font-size    (font-size comp)
-                                       :text-color   (color comp)
                                        ;; :text         (text (input-buffer comp))
                                        )))
-    (setf (root-widget comp) wid)
 
     (with-widget wid
       (set-padding 5.0))

@@ -5,17 +5,15 @@
    ))
 
 
-(defmethod build ((comp row) parent-widget)
-  ;; Allocate widget
+(defmethod build ((comp row))
   (log:info "Build row")
-  (setf (root-widget comp)
-        (create-container-widget (width  comp) 
-                                 (height comp)
-                                 :direction +dir-row+
-                                 :bg-color (row-bg-color comp)
-                                 :parent parent-widget
-                                 :component-id (component-id   comp)))
-  (root-widget comp)
+  
+  ;; Allocate widget
+  (create-container-widget (width  comp) 
+                           (height comp)
+                           :direction +dir-row+
+                           :bg-color (row-bg-color comp)
+                           )
   )
 
 (defcomponent col (vy-container)
@@ -23,19 +21,15 @@
    ))
 
 
-(defmethod build ((comp col) parent-widget)
+(defmethod build ((comp col))
   (log:info "Build col")
 
   ;; Allocate widget
-  (setf (root-widget comp)
-        (create-container-widget (width  comp) 
-                                 (height comp)
-                                 :direction +dir-col+
-                                 :bg-color (col-bg-color comp)
-                                 :scrollable t
-                                 :parent parent-widget
-                                 :component-id (component-id comp)))
-  (root-widget comp)
+  (create-container-widget (width  comp) 
+                           (height comp)
+                           :direction +dir-col+
+                           :bg-color (col-bg-color comp)
+                           :scrollable t)
   )
 
 (defmethod handle-ui-event ((comp col) (event (eql :scroll)) &key dx dy)

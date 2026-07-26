@@ -8,17 +8,14 @@
    ))
 
 
-(defmethod build ((comp toggle-switch) parent-widget)
+(defmethod build ((comp toggle-switch))
   (let ((w (or (width  comp) 60.0))
         (h (or (height comp) 30.0))
         (current-bg-color (off-color comp)))
-    (setf (root-widget comp) 
-          (create-toggle-widget w h
-                                current-bg-color
-                                (knob-color comp)
-                                :parent parent-widget
-                                :component-id (component-id comp)))
-    (root-widget comp)))
+    (create-toggle-widget w h
+                          current-bg-color
+                          (knob-color comp)
+                          )))
 
 
 (defmethod handle-ui-event ((comp toggle-switch) (event (eql :mouse-down)) &key &allow-other-keys)

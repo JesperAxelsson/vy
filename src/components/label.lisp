@@ -10,13 +10,8 @@
    ))
 
 
-(defmethod build ((comp label) parent-widget)
-  (let ((text-id (create-text-widget :parent       parent-widget
-                                     :component-id (component-id comp)
-                                     :color        (color comp)
-                                     )))
-    (setf (root-widget comp) text-id)
-    text-id))
+(defmethod build ((comp label))
+  (create-text-widget :color (color comp)))
 
 (defmethod sync ((comp label))
   (when (needs-sync-p comp)

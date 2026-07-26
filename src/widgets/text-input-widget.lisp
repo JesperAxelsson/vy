@@ -1,7 +1,7 @@
 (in-package #:vy.widget)
 
-(defun create-text-input-widget (&key (parent       +null-id+)
-                                      (component-id +null-id+)
+(defun create-text-input-widget (&key (parent       *parent-widget*)
+                                      (component-id *current-component-id*)
                                       (w            200.0)
                                       (h            32.0)
                                       (bg-color     #x222222FF)

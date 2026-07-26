@@ -42,6 +42,7 @@
 
        (defmethod hydrate-state ((comp ,name))
          (multiple-value-bind (saved exists) (gethash (component-path comp) *state-cache*)
+           (declare (ignorable saved))
            (when exists
              ,@(loop for s in slot-names
                      for kw = (make-keyword s)
@@ -101,7 +102,7 @@
 (defgeneric hydrate-state (component)
   (:documentation "Restore ephemerial state to *state-cache* keyed by component-path"))
 
-(defgeneric build (component parent-widget)
+(defgeneric build (component)
   (:documentation "Recursively build a component"))
 
 (defgeneric sync (component)
@@ -161,12 +162,26 @@ return nil to continue  propagation"))
         do (hydrate-state child)))
 
 
-(defmethod build :after ((comp vy-container) parent-widget)
-  (declare (ignore parent-widget))
-  (let ((parent-widget (root-widget comp)))
-    (loop for child in (children comp)
-          do (build child parent-widget))))
+;; === Build & helper ===
 
+(defmethod build :around ((comp vy-component))
+  "Automatically intercept the widget created by the specific component,
+   saves it to the root-widget slot, and returns it."
+  (let ((*current-component-id* (component-id comp)))
+    (let ((w-id (call-next-method)))
+      (setf (root-widget comp) w-id)
+
+      (when (typep comp 'vy-container)
+        (let ((*parent-widget* (if (valid-id-p w-id)
+                                   w-id
+                                   *parent-widget*)))
+          (loop for child in (children comp)
+                do (build child)))
+        )
+
+      w-id)))
+
+;; === Sync ===
 
 (defmethod sync ((comp vy-component))
   "Default implementation does nothing"

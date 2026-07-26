@@ -1,9 +1,9 @@
 (in-package #:vy.widget)
 
 (defun create-container-widget (w h
-                                &key (parent       +null-id+)
+                                &key (parent       *parent-widget*)
+                                     (component-id *current-component-id*)
                                      (bg-color     nil)
-                                     (component-id +null-id+)
                                      (gap          10.0)
                                      (flex-grow     0.0)
                                      (direction    +dir-row+)

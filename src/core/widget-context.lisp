@@ -1,6 +1,11 @@
 (in-package #:vy.widget-context)
 
-;; Use defvar in the release later. Maybe...
+(defvar *parent-widget* +null-id+
+  "Dynamically tracks the current physical parent widget during the build phase.")
+
+(defvar *current-component-id* +null-id+
+  "Dynamically tracks the CLOS component currently generating widgets.")
+
 (defvar *widget-context* nil)
 
 (define-soa widget-context

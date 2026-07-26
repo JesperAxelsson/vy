@@ -326,7 +326,7 @@
 
   (let ((app (funcall app-builder-fn)))
     (hydrate-state app)
-    (build app +null-id+)
+    (build app)
 
     (setf (engine-root-component engine) app)
     (setf (ui-needs-redraw (engine-window engine)) t)))

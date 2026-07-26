@@ -2,8 +2,8 @@
 
 
 
-(defun create-text-widget (&key (parent       +null-id+)
-                                (component-id +null-id+)
+(defun create-text-widget (&key (parent       *parent-widget*)
+                                (component-id *current-component-id*)
                                 (color        #xFFFFFFFF))
   "Widget that renders static text."
 
