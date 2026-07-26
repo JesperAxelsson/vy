@@ -14,7 +14,4 @@
   (create-text-widget :color (color comp)))
 
 (defmethod sync ((comp label))
-  (when (needs-sync-p comp)
-    (when-let ((w-id (valid-id-p (root-widget comp))))
-      (sync-text-widget w-id (text comp)  (font-size comp)))
-    (setf (needs-sync-p comp) nil)))
+  (sync-text-widget *current-widget* (text comp)  (font-size comp)))

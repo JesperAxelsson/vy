@@ -187,6 +187,12 @@ return nil to continue  propagation"))
   "Default implementation does nothing"
   nil)
 
+(defmethod sync :around ((comp vy-component))
+  "Default implementation does nothing"
+  (when-let ((w-id (valid-id-p (root-widget comp))))
+    (let ((*current-widget* w-id))
+      (call-next-method))))
+
 
 (defmethod sync-all-widgets ((comp vy-component))
   "Sync one widget and reset if needed"

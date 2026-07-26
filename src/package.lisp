@@ -279,6 +279,7 @@
   (:use #:cl #:alexandria #:trivia #:vy.slot-map #:vy.soa #:vy.utils #:vy.render-context)
   (:export #:*widget-context*
            #:*parent-widget*
+           #:*current-widget*
            #:*current-component-id*
            #:create-widget-context
            #:allocate-widget

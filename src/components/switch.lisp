@@ -25,5 +25,4 @@
   t)
 
 (defmethod sync ((comp toggle-switch))
-  (when-let ((w-id (valid-id-p (root-widget comp))))
-    (sync-toggle-widget w-id (state comp) (on-color comp) (off-color comp))))
+  (sync-toggle-widget *current-widget* (state comp) (on-color comp) (off-color comp)))

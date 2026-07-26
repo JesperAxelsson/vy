@@ -35,9 +35,8 @@
 
 
 (defmethod sync ((comp text-input))
-  (when-let ((w-id (valid-id-p   (root-widget comp)))
-             (buf  (input-buffer comp)))
-    (sync-text-input-widget w-id (text buf) (font-size comp) (cursor-pos buf))))
+  (when-let ((buf  (input-buffer comp)))
+    (sync-text-input-widget *current-widget* (text buf) (font-size comp) (cursor-pos buf))))
 
 
 (defmethod handle-ui-event ((comp text-input) (event (eql :mouse-down)) &key &allow-other-keys)

@@ -1,10 +1,13 @@
 (in-package #:vy.widget-context)
 
 (defvar *parent-widget* +null-id+
-  "Dynamically tracks the current physical parent widget during the build phase.")
+  "Tracks the current physical parent widget during the build phase.")
+
+(defvar *current-widget* +null-id+
+  "Tracks the active physical parent widget during the sync phase.")
 
 (defvar *current-component-id* +null-id+
-  "Dynamically tracks the CLOS component currently generating widgets.")
+  "Tracks the CLOS component currently generating widgets.")
 
 (defvar *widget-context* nil)
 
