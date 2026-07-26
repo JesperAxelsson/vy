@@ -8,7 +8,7 @@
    (renderer       :initform nil       :accessor engine-renderer :initarg :renderer)
    (running-p      :initform t         :accessor engine-running-p)
    (root-component :initform nil       :accessor engine-root-component)
-   
+
    (hover-widget   :initform +null-id+ :accessor engine-hover)
    (focused-widget :initform nil       :accessor engine-focus)
    (state-widget   :initform nil       :accessor engine-state)
@@ -55,13 +55,10 @@
            (resize renderer log-w log-h phys-w phys-h))
          (gl:viewport 0 0 phys-w phys-h))
 
-       (handler-case
-           (with-stopwatch "Draw"
-             (vy.render-context:sort-draw-list)
-             (gl:clear :color-buffer)
-             (render renderer))
-         (error (e)
-           (log:error "Render got error: ~A" e)))
+       (with-stopwatch "Draw"
+         (vy.render-context:sort-draw-list)
+         (gl:clear :color-buffer)
+         (render renderer))
 
        (with-stopwatch "Swap"
          (glfw:swap-buffers window))
@@ -78,7 +75,7 @@
 
 (defun process-mouse-hover (engine mouse-x mouse-y)
   (let* ((root-comp (engine-root-component engine))
-         (new-id (if root-comp 
+         (new-id (if root-comp
                      (hit-test-tree (root-widget root-comp) mouse-x mouse-y)
                      +null-id+))
          (old-id (engine-hover engine)))
@@ -97,7 +94,6 @@
 
 (defun engine-tick (engine)
   "Executes one complete frame of the pipeline"
-
   ;; Hot reloading!
   (when-let ((fn-sym (engine-init-fn-sym engine)))
     (let ((current-ptr (fdefinition fn-sym)))
@@ -106,10 +102,8 @@
 
         ;; Update engine pointer
         (setf (engine-init-fn-ptr engine) current-ptr)
-        (handler-case 
-            (load-app engine current-ptr)
-          (error (e)
-            (log:error "UI Build Failed! Falling back to previous state. Error: ~A" e))))))
+        (load-app engine current-ptr)
+        )))
 
   (let* ((win   (engine-window   engine))
          (ren   (engine-renderer engine))
@@ -124,7 +118,7 @@
 
     (when-let* ((root-component (engine-root-component engine))
                 (root-widget    (root-widget           root-component)))
-    
+
       ;; UI stuff
 
       ;; Mouse events
@@ -176,28 +170,26 @@
 
       (when (ui-needs-redraw win)
         (setf (ui-needs-redraw win) nil)
-        
+
         (when-let* ((render-start (get-internal-real-time)))
-          (handler-case  
-              (progn
-                ;; Component commit
-                (sync-all-widgets root-component)
+          (progn
+            ;; Component commit
+            (sync-all-widgets root-component)
 
-                ;; Layout Pass
-                (update-ui-layout root-widget
-                                  (renderer-logical-width  ren)
-                                  (renderer-logical-height ren))
+            ;; Layout Pass
+            (update-ui-layout root-widget
+                              (renderer-logical-width  ren)
+                              (renderer-logical-height ren))
 
-                ;; Sync to renderer
-                (sync-widgets-to-renderer)
-                (render-engine-frame win ren)
+            ;; Sync to renderer
+            (sync-widgets-to-renderer)
+            (render-engine-frame win ren)
 
-                (let* ((render-end (get-internal-real-time))
-                       (render-ms (* 1000.0 (/ (float (- render-end render-start))))))
-                  (log:trace "PURE RENDER TIME: ~,2F ms" render-ms)))
-            (error (e)
-              (log:error "Sync error: ~A" e)))
-          )))))
+            (let* ((render-end (get-internal-real-time))
+                   (render-ms (* 1000.0 (/ (float (- render-end render-start))))))
+              (log:trace "PURE RENDER TIME: ~,2F ms" render-ms))))
+        ))))
+
 
 
 (defun run-window-loop (engine)
@@ -222,21 +214,32 @@
           (loop until (or (not (engine-running-p engine))
                           (glfw:should-close-p window))
                 do
-                   (progn
-                     (setf frame-start (get-internal-real-time))
 
-                     (engine-tick engine)
+                   (restart-case
+                       (handler-bind ((error (lambda (e)
+                                               (invoke-debugger e))))
+                         (progn
+                           (setf frame-start (get-internal-real-time))
 
-                     ;; Wait for events
-                     (glfw:poll-events :timeout t)
+                           (engine-tick engine)
 
-                     ;; Sleep a bit so we don't spin the cpu
-                     (let* ((frame-time (float (- (get-internal-real-time) frame-start)))
-                            (sleep-time (- target-frame-time
-                                           (/ frame-time internal-time-units-per-second))))
+                           ;; Wait for events
+                           (glfw:poll-events :timeout t)
 
-                       (when (plusp sleep-time)
-                         (sleep sleep-time))))
+                           ;; Sleep a bit so we don't spin the cpu
+                           (let* ((frame-time (float (- (get-internal-real-time) frame-start)))
+                                  (sleep-time (- target-frame-time
+                                                 (/ frame-time internal-time-units-per-second))))
+
+                             (when (plusp sleep-time)
+                               (sleep sleep-time)))))
+
+                     (skip-frame ()
+                       :report "Vy: Skip this frame and keep the UI loop running"
+                       (log:warn "Frame skipped via restart."))
+                     (abort-engine ()
+                       :report "Vy: Stop the engine and cleanly shutdown GLFW"
+                       (setf (engine-running-p engine) nil)))
 
                 ))
 
@@ -295,7 +298,8 @@
                     (log:info "Engine shutting down...")
                     (glfw:shutdown)
                     (setf *engine* nil))
-                   )))
+                   )
+                 ))
 
 
           (if use-main-thread
@@ -326,3 +330,10 @@
 
     (setf (engine-root-component engine) app)
     (setf (ui-needs-redraw (engine-window engine)) t)))
+
+(defun force-cleanup ()
+  (log:info "Forcefully shutting down GLFW...")
+  (ignore-errors (glfw:shutdown))
+  (setf *engine* nil))
+
+;; (force-cleanup)
