@@ -1,58 +1,3 @@
-;; The Goal and 3-Tier Architecture
-;; Our overarching goal is to merge the blistering, zero-allocation speed of
-;; a C-style native GUI (like FLTK) with the declarative developer experience
-;; of modern frameworks (like Vue and Flutter). We achieve this through a strictly
-;; decoupled 3-tier architecture. At the foundation is the Data-Oriented Backend,
-;; a flat memory arena that strictly handles Flexbox math, hit-testing, and GPU
-;; rendering. Above that sits a layer of "Fat" CLOS Components—stateful, persistent
-;; objects that manage UI lifecycles, memory recycling for virtual lists, and safely
-;; survive live-code hot-reloads. Tying it all together is a Declarative DSL Macro
-;; that allows developers to write clean, nested UI templates which seamlessly compile
-;; down into blazing-fast DOD array instructions.
-;; The tiers are:
-;; - Components - CLOS - Has one root widget but can have more if needed
-;; - Widgets    - SoA  - Has one root primitive but can store more in primitives-refs p-list
-;; - Primitives - SoA
-;;
-;; The two base component are vy-component and vy-container
-;;
-;; State of implementation
-;; - Rendering with Cairo
-;; - Basic flexbox layout
-;; - Basic layout system
-;;    - Some basic events can live with the widget
-;;    - More complex behavior that depend on state lives with components
-;; - Logical Tree (CLOS components): Storing use intent, heirarchy and state
-;; - Physical Tree (DOD widgets):
-;; - Input & Hit-testing: Widget calls it's component
-;; - Event Bubbling: Components bubbles up its events to its parent
-;; - Dirty tracking in both widget and primitive
-;;
-;; TODO Phase 2:
-;; - Text rendering & Shaping - Done
-;; - Clipping and scissoring - Done
-;; - Scrolling - Done
-;; - Focus & keyboard handling
-;; - Z-ordering & overlays, we already have basic support for z-ordering
-;; - Improved layout with padding and margins
-;;
-;; TODO: Phase 3:
-;; - Reactivity
-;; - Theming & Styling
-;; - Animations & transitions
-;; - Resource management
-;;
-;; Final Engine Loop
-;;
-;; Your Final Engine Loop
-;; With this Hybrid Dual-State architecture locked in, your engine's main loop becomes incredibly clean and predictable:
-;; Input Phase: Process mouse/keyboard against the current DOD Scissor Boxes.
-;; Logic Phase: Update your external State Manager. Fire callbacks that might mutate CLOS properties (colors/text) or CLOS topology (adding/removing children).
-;; Sync Phase (Conditional): * If topology changed: Wipe DOD arrays, run a full sync-to-dod from the CLOS root.
-;; If only properties changed: Directly update the specific DOD array slots and mark dirty-p.
-;; Layout Phase (Conditional): If anything is marked dirty, run measure-tree and arrange-tree.
-;; Render Phase: Blast the clip-xs and clip-ys to the screen.
-
 ;; ==============================================================================
 ;; The Goal and 3-Tier Architecture
 ;; ==============================================================================
@@ -76,23 +21,29 @@
 ;; ==============================================================================
 ;; State of Implementation
 ;; ==============================================================================
-;; - Rendering with Cairo
-;; - Flexbox layout & clipping/scissoring
-;; - Event Bubbling: Components bubble events up the logical tree.
-;; - The Commit Phase: Robust explicit state synchronization via template pattern.
-;; - Bulletproof Hot-Reloading: Topology rebuilds happen inside the tick loop
-;;   and are shielded by error handlers, preventing crashes on malformed code.
+;; - Rendering: Cairo rendering with standard OpenGL texture swapping.
+;; - Layout: Flexbox layout, paddings, and clipping/scissoring.
+;; - Interaction: Event Bubbling from physical tree up the logical CLOS tree.
+;; - Engine Loop: Robust Commit Phase with explicit state synchronization via template pattern.
+;; - Developer Experience: Bulletproof Hot-Reloading (topology rebuilds happen inside 
+;;   the tick loop and are shielded by error handlers) and a Declarative DSL 
+;;   Macro (`defcomponent`).
+;; - Interactions: Scrolling, basic Focus, Text Buffers, and Keyboard handling.
+;; - Graphics: Z-ordering and overlays via sorted draw lists.
 ;;
+;; ==============================================================================
 ;; TODO Phase 2 (Current Focus):
-;; - Declarative DSL Macro (`defcomponent`) to replace `make-instance` boilerplate
-;; - Scrolling, Focus & keyboard handling (WIP)
-;; - Virtual Lists (Enabled by our zero-allocation Commit Phase architecture)
-;; - Z-ordering & overlays
+;; ==============================================================================
+;; - Virtual Lists: Enabled by our zero-allocation Commit Phase architecture.
+;; - Multi-line editing: Expanding the current text buffer beyond single-line inputs.
+;; - Granular Reactivity: Automating state updates to replace manual `mark-dirty` calls.
 ;;
+;; ==============================================================================
 ;; TODO Phase 3:
+;; ==============================================================================
 ;; - Theming & Styling
 ;; - Animations & transitions
-;; - Resource management
+;; - Resource & Asset management (Fonts, Images)
 ;;
 ;; ==============================================================================
 ;; The Engine Loop (The Commit Phase Architecture)
@@ -107,7 +58,7 @@
 ;;    `arrange-tree`.
 ;; 5. Render Phase: Blast primitives and clip-rects to the GPU.
 ;; ==============================================================================
-
+ 
 
 ;; To get types:
 ;; Tool A: The declaim ftype (The Global Contract)
